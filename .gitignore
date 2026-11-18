@@ -1,0 +1,13 @@
+# Generated cluster config: contains real passwords, tokens and TLS private keys
+**/.generated/
+
+# Real environment files (keep *.env.example templates)
+postgres-ha/production/configuration/*.env
+
+# Test run output
+postgres-ha/tests/reports/
+
+# Local editor settings and documents
+.vscode/
+*.docx
+~$*

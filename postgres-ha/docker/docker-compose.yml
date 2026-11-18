@@ -1,0 +1,81 @@
+# Docker test environment: seven Rocky Linux 9 servers with systemd + one application client.
+# Start with docker/pgha-docker.sh (it passes --env-file docker-cluster.env).
+name: pgha
+
+x-server: &server
+  image: pgha-node:rocky9
+  privileged: true          # systemd, VIP management (Keepalived) and nftables partition tests
+  cgroup: host
+  tmpfs: ["/run", "/run/lock", "/tmp"]
+  restart: "no"
+  stop_grace_period: 60s
+
+services:
+  etcd-node-01:
+    <<: *server
+    build: { context: ., dockerfile: Dockerfiles/node.Dockerfile }
+    container_name: pgha-etcd-node-01
+    hostname: etcd-node-01
+    volumes: ["/sys/fs/cgroup:/sys/fs/cgroup:rw", "etcd01-data:/data"]
+    networks: { pgha_net: { ipv4_address: "${ETCD_NODE_01_IP}" } }
+  etcd-node-02:
+    <<: *server
+    container_name: pgha-etcd-node-02
+    hostname: etcd-node-02
+    volumes: ["/sys/fs/cgroup:/sys/fs/cgroup:rw", "etcd02-data:/data"]
+    networks: { pgha_net: { ipv4_address: "${ETCD_NODE_02_IP}" } }
+  etcd-node-03:
+    <<: *server
+    container_name: pgha-etcd-node-03
+    hostname: etcd-node-03
+    volumes: ["/sys/fs/cgroup:/sys/fs/cgroup:rw", "etcd03-data:/data"]
+    networks: { pgha_net: { ipv4_address: "${ETCD_NODE_03_IP}" } }
+  pg-node-01:
+    <<: *server
+    container_name: pgha-pg-node-01
+    hostname: ${PG_PRIMARY_HOSTNAME}
+    volumes: ["/sys/fs/cgroup:/sys/fs/cgroup:rw", "pg01-data:/data"]
+    networks: { pgha_net: { ipv4_address: "${PG_PRIMARY_IP}" } }
+  pg-node-02:
+    <<: *server
+    container_name: pgha-pg-node-02
+    hostname: ${PG_SECONDARY_HOSTNAME}
+    volumes: ["/sys/fs/cgroup:/sys/fs/cgroup:rw", "pg02-data:/data"]
+    networks: { pgha_net: { ipv4_address: "${PG_SECONDARY_IP}" } }
+  haproxy-node-01:
+    <<: *server
+    container_name: pgha-haproxy-node-01
+    hostname: haproxy-node-01
+    volumes: ["/sys/fs/cgroup:/sys/fs/cgroup:rw"]
+    networks: { pgha_net: { ipv4_address: "${HAPROXY_NODE_01_IP}" } }
+  haproxy-node-02:
+    <<: *server
+    container_name: pgha-haproxy-node-02
+    hostname: haproxy-node-02
+    volumes: ["/sys/fs/cgroup:/sys/fs/cgroup:rw"]
+    networks: { pgha_net: { ipv4_address: "${HAPROXY_NODE_02_IP}" } }
+  app-client:
+    image: pgha-client:rocky9
+    build: { context: ., dockerfile: Dockerfiles/client.Dockerfile, args: { PG_VERSION: "${PG_VERSION}" } }
+    container_name: pgha-app-client
+    hostname: app-client
+    init: true
+    restart: "no"
+    networks: { pgha_net: { ipv4_address: "${APP_CLIENT_IP}" } }
+
+networks:
+  pgha_net:
+    name: pgha_net
+    driver: bridge
+    ipam:
+      config:
+        - subnet: "${DOCKER_SUBNET}"
+          gateway: "${DOCKER_GATEWAY}"
+          ip_range: "${DOCKER_IP_RANGE}"
+
+volumes:
+  etcd01-data:
+  etcd02-data:
+  etcd03-data:
+  pg01-data:
+  pg02-data:
