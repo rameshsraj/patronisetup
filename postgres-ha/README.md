@@ -28,7 +28,8 @@ postgres-ha/
 ├── production/
 │   ├── common/            shared libraries (logging, validation, security, network, packages,
 │   │                      etcd, postgres, haproxy, keepalived) - copied to every server
-│   ├── configuration/     collect-infrastructure-config.sh + *.env.example
+│   ├── configuration/     setup-passwordless-ssh.sh (step 0: SSH keys from the main server
+│   │                      to all 7 servers), collect-infrastructure-config.sh + *.env.example
 │   ├── etcd-node-01..03/   setup-etcd-node-0N.sh          (install, configure, start, validate)
 │   ├── postgres-primary/   setup-postgres-primary.sh      (pre-flight, install PostgreSQL +
 │   │                       Patroni, configure, bootstrap or start, validate)

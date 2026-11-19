@@ -4,6 +4,10 @@ Run every command as root from `/opt/pgha` on the server named in the comment.
 Run them in this order. Wait for each one to finish with exit code 0 before you start the next.
 
 ```bash
+# 0. main (administration) server, from production/configuration: set up and validate passwordless
+#    SSH to all 7 servers (asks for the IPs, and for one or per-server username/password)
+bash setup-passwordless-ssh.sh [--env-file generated/cluster.env]
+
 # 1. etcd-node-01: install and start the first etcd member (it waits for quorum, so validation is skipped)
 bash etcd-node-01/setup-etcd-node-01.sh
 
