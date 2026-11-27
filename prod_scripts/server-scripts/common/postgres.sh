@@ -155,7 +155,7 @@ pg_detect_source() {
     install -d -m 0700 /var/lib/pgha-work
     PG_WORK_DIR="$(mktemp -d /var/lib/pgha-work/source.XXXXXX)"
     log_info "Extracting $p"
-    tar -xf "$p" -C "$PG_WORK_DIR"
+    tar --no-same-owner -xf "$p" -C "$PG_WORK_DIR"
     p="$PG_WORK_DIR"
     # use the single top-level directory of the archive when there is one
     if [[ "$(find "$p" -mindepth 1 -maxdepth 1 | wc -l)" == 1 ]]; then p="$(find "$p" -mindepth 1 -maxdepth 1)"; fi
@@ -217,19 +217,43 @@ pg_install_from_source() {
 
 pg_install_from_binaries() {
   [[ "$PG_BIN_DIR" == "$PG_INSTALL_PREFIX/bin" ]] || die "For prebuilt binaries PG_BIN_DIR must be PG_INSTALL_PREFIX/bin ($PG_INSTALL_PREFIX/bin)" 2
-  log_info "Copying prebuilt PostgreSQL binaries from $PG_SOURCE_DIR to $PG_INSTALL_PREFIX"
+  log_info "Installing the provided PostgreSQL binaries from $PG_SOURCE_DIR into $PG_INSTALL_PREFIX (nothing is downloaded)"
   install -d -m 0755 "$PG_INSTALL_PREFIX"
   cp -a "$PG_SOURCE_DIR/." "$PG_INSTALL_PREFIX/"
+  # The libraries of the installation (libpq ...) must be found wherever it is installed
+  # (the PGDG packages do the same with /etc/ld.so.conf.d/postgresql-pgdg-libs.conf).
+  if [[ -d "$PG_INSTALL_PREFIX/lib" ]]; then
+    echo "$PG_INSTALL_PREFIX/lib" > "/etc/ld.so.conf.d/pgha-postgresql-$PG_VERSION.conf"
+    ldconfig
+    log_ok "Library path registered: /etc/ld.so.conf.d/pgha-postgresql-$PG_VERSION.conf -> $PG_INSTALL_PREFIX/lib"
+  fi
+  pg_install_missing_libraries
+}
+
+# Shared libraries the PostgreSQL programs need from the operating system (ICU, LZ4, zstd,
+# libxml2, OpenLDAP ...) are installed from the dnf repositories by their library name.
+pg_install_missing_libraries() {
+  local f lib missing=() caps=()
+  for f in "$PG_BIN_DIR"/*; do
+    [[ -f "$f" && -x "$f" ]] || continue
+    while read -r lib; do
+      [[ -n "$lib" && " ${missing[*]} " != *" $lib "* ]] && missing+=("$lib")
+    done < <( { ldd "$f" 2>/dev/null || true; } | awk '/not found/ {print $1}')
+  done
+  [[ ${#missing[@]} -gt 0 ]] || { log_ok "All shared libraries of the PostgreSQL programs are present"; return 0; }
+  log_info "Shared libraries missing for the PostgreSQL programs: ${missing[*]} - installing them with dnf"
+  for lib in "${missing[@]}"; do caps+=("$lib()(64bit)"); done
+  dnf -y install "${caps[@]}" || die "Cannot install the shared libraries ${missing[*]} from the dnf repositories - install the packages that provide them (dnf provides '*/<library>') and re-run" 1
+  ldconfig
 }
 
 pg_verify_binaries() {
-  local b
+  local b missing
   for b in postgres initdb pg_ctl pg_controldata pg_basebackup pg_rewind psql; do
     [[ -x "$PG_BIN_DIR/$b" ]] || die "$PG_BIN_DIR/$b is missing. Check PG_BIN_DIR (packages install to /usr/pgsql-$PG_VERSION/bin)" 1
+    missing="$( { ldd "$PG_BIN_DIR/$b" 2>/dev/null || true; } | awk '/not found/ {print $1}' | paste -sd' ' -)"
+    [[ -z "$missing" ]] || die "$PG_BIN_DIR/$b cannot run - missing shared libraries: $missing" 1
   done
-  if ldd "$PG_BIN_DIR/postgres" | grep 'not found'; then
-    die "PostgreSQL binaries have missing shared libraries (see above)" 1
-  fi
   [[ "$(pg_bin_version | cut -d. -f1)" == "$PG_VERSION" ]] || die "$PG_BIN_DIR/postgres is version $(pg_bin_version), expected major $PG_VERSION" 1
   log_ok "PostgreSQL binaries verified: $("$PG_BIN_DIR/postgres" --version) in $PG_BIN_DIR"
 }
@@ -255,7 +279,20 @@ pg_prepare_directories() {
   fi
 }
 
+# The directories of a deployed member are fixed: a changed PG_BIN_DIR / PG_DATA_DIR / PG_WAL_DIR
+# would point the running Patroni at other programs or at an empty data directory.
+pg_check_deployed_paths() {
+  local f="$PATRONI_CONF_DIR/patroni.yml" have_bin have_data have_wal
+  [[ -f "$f" ]] || return 0
+  have_bin="$(grep -m 1 "^  bin_dir: " "$f" | sed "s/^  bin_dir: '\(.*\)'\$/\1/" || true)"
+  have_data="$(grep -m 1 "^  data_dir: " "$f" | sed "s/^  data_dir: '\(.*\)'\$/\1/" || true)"
+  have_wal="$(grep -m 1 "^  - waldir: " "$f" | sed "s/^  - waldir: '\(.*\)'\$/\1/" || true)"
+  [[ "${have_bin:-$PG_BIN_DIR}" == "$PG_BIN_DIR" && "${have_data:-$PG_DATA_DIR}" == "$PG_DATA_DIR" && "${have_wal:-$PG_WAL_DIR}" == "$PG_WAL_DIR" ]] \
+    || die "This member is deployed with PG_BIN_DIR=$have_bin PG_DATA_DIR=$have_data PG_WAL_DIR=$have_wal ($f), but the configuration says PG_BIN_DIR=$PG_BIN_DIR PG_DATA_DIR=$PG_DATA_DIR PG_WAL_DIR=$PG_WAL_DIR. The PostgreSQL directories of a deployed cluster cannot be changed by re-running the setup - set the deployed values again with configure.sh" 3
+}
+
 pg_install() {
+  pg_check_deployed_paths
   pg_report_existing_installations
   if [[ -x "$PG_BIN_DIR/postgres" ]]; then
     [[ "$(pg_bin_version | cut -d. -f1)" == "$PG_VERSION" ]] || die "PostgreSQL $(pg_bin_version) is installed in $PG_BIN_DIR, but PG_VERSION=$PG_VERSION. An existing installation is never replaced." 3
@@ -263,6 +300,9 @@ pg_install() {
   else
     pg_detect_source
     log_info "Installation method: $PG_SOURCE_TYPE ${PG_SOURCE_PATH:+(from $PG_SOURCE_PATH)}"
+    if [[ "$PG_SOURCE_TYPE" == repository || "$PG_SOURCE_TYPE" == rpm ]] && [[ "$PG_BIN_DIR" != "/usr/pgsql-$PG_VERSION/bin" ]]; then
+      die "PostgreSQL is not installed in $PG_BIN_DIR (PG_BIN_DIR). RPM packages install only into /usr/pgsql-$PG_VERSION/bin - install PostgreSQL into $PG_BIN_DIR first, or provide binaries or source code (PG_SOURCE)" 2
+    fi
     case "$PG_SOURCE_TYPE" in
       repository) pg_install_from_repository ;;
       rpm)        pg_install_from_rpms ;;
@@ -284,6 +324,7 @@ pg_configure() {
   local role="$1" hba=host changed=0 f
   [[ -x "$PG_BIN_DIR/postgres" ]] || die "PostgreSQL is not installed in $PG_BIN_DIR (installation step incomplete)" 2
   id "$PG_OS_USER" >/dev/null 2>&1 || die "OS user $PG_OS_USER does not exist (installation step incomplete)" 2
+  pg_check_deployed_paths
   pg_prepare_directories
   install -d -m 0700 -o "$PG_OS_USER" -g "$PG_OS_USER" "$PATRONI_CONF_DIR"
 
@@ -448,6 +489,7 @@ patroni_configure() {
   local name="$1" ip="$2" role="$3" etcd_settings sync=false tmp f
   [[ -x "$PATRONI_INSTALL_DIR/bin/patroni" ]] || die "Patroni is not installed in $PATRONI_INSTALL_DIR (installation step incomplete)" 2
   [[ -f "$PATRONI_CONF_DIR/postgresql.base.conf" && -f "$PATRONI_CONF_DIR/pg_hba.conf" ]] || die "PostgreSQL is not configured (configuration step incomplete)" 2
+  pg_check_deployed_paths
   [[ "$PATRONI_SYNCHRONOUS_MODE" == yes ]] && sync=true
 
   etcd_settings="  protocol: http"
@@ -665,6 +707,9 @@ pg_validate_replica() {
   log_info "Leader: $PEER_NAME ($PEER_IP); this replica: $ME_NAME; expected replication slot: $slot"
   is_streaming_here() { [[ "$(json_get "$(patroni_get "$ME_IP" patroni)" "d.get('replication_state')")" == streaming ]]; }
   wait_until 120 "$ME_NAME streams from $PEER_NAME" is_streaming_here || true
+  # Right after the clone Patroni may stream before its REST API reports the replica as healthy.
+  replica_endpoint_ok() { [[ "$(patroni_status_code "$ME_IP" replica)" == 200 ]]; }
+  wait_until 60 "the Patroni REST API reports $ME_NAME as replica" replica_endpoint_ok || true
 
   log_step "Replica role"
   check "patroni.service is active" systemctl is-active --quiet patroni

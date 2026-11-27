@@ -7,7 +7,7 @@
 #      when key login does not work yet. When SSH cannot be set up the script STOPS with
 #      "set up SSH and re-run" (exit code 4) - no software is installed anywhere
 #   3. pre-flight on every server: root/sudo, OS, systemd, VIP interface, internet access for
-#      every component that has no local software source
+#      every component that has no local software source, PostgreSQL binary/data directories
 #   4. copies to each server ONLY its role scripts (server-scripts/), configuration, software and
 #      certificates and runs the setup scripts over SSH, one server at a time, in this order:
 #      etcd-node-01/02/03 -> postgres-primary -> postgres-secondary -> haproxy-node-01/02
@@ -131,9 +131,19 @@ load_config() {
   : "${SSH_CLEAR_PASSWORD:=yes}" "${PG_SOURCE:=}" "${PATRONI_SOURCE:=}" "${ETCD_SOURCE:=}"
   : "${HAPROXY_SOURCE:=}" "${KEEPALIVED_SOURCE:=}" "${TLS_SOURCE_DIR:=}" "${PG_INSTALL_PREFIX:=}"
   : "${PG_SSL_ENABLED:=no}" "${ETCD_TLS_ENABLED:=no}" "${ETCD_VERSION:=3.6.16}" "${PG_VERSION:=17}" "${PATRONI_VERSION:=4.1.5}"
+  : "${PG_BIN_DIR:=}" "${PG_DATA_DIR:=}" "${PG_WAL_DIR:=}"
   for v in "${IPVAR_OF[@]}" VIP; do
     is_ipv4 "${!v:-}" || die "$v is missing or invalid in $CONFIG - run configure.sh" 2
   done
+  # The PostgreSQL binary and data directories are required - they are never guessed
+  local problem
+  [[ -n "$PG_WAL_DIR" || -z "$PG_DATA_DIR" ]] || PG_WAL_DIR="$(dirname "$PG_DATA_DIR")/wal"
+  problem="$(pg_bin_dir_problem "$PG_BIN_DIR" "$PG_SOURCE" "$PG_VERSION")" || die "PG_BIN_DIR: $problem - set it with configure.sh" 2
+  problem="$(pg_dir_problem PG_DATA_DIR "$PG_DATA_DIR" "$PG_BIN_DIR")" || die "PG_DATA_DIR: $problem - set it with configure.sh" 2
+  problem="$(pg_dir_problem PG_WAL_DIR "$PG_WAL_DIR" "$PG_BIN_DIR" PG_DATA_DIR "$PG_DATA_DIR")" || die "PG_WAL_DIR: $problem - set it with configure.sh" 2
+  [[ -z "$PG_INSTALL_PREFIX" || "$PG_INSTALL_PREFIX" == "${PG_BIN_DIR%/bin}" ]] \
+    || die "PG_INSTALL_PREFIX=$PG_INSTALL_PREFIX does not match PG_BIN_DIR=$PG_BIN_DIR - remove PG_INSTALL_PREFIX from $CONFIG (it is derived from PG_BIN_DIR)" 2
+  PG_INSTALL_PREFIX="${PG_BIN_DIR%/bin}"
   for v in PG_SUPERUSER_PASSWORD PG_REPLICATION_PASSWORD PATRONI_RESTAPI_PASSWORD KEEPALIVED_AUTH_PASS ETCD_CLUSTER_TOKEN; do
     [[ -n "${!v:-}" ]] || die "$v is empty in $CONFIG - run configure.sh (it generates missing passwords)" 2
   done
@@ -193,11 +203,8 @@ generate_role_configs() {
   [[ -n "$PG_SOURCE" ]] && pg_path="$(remote_media postgresql "$PG_SOURCE")"
   [[ -n "$PATRONI_SOURCE" ]] && wheel_path="$(remote_media patroni "$PATRONI_SOURCE")"
   [[ -n "$ETCD_SOURCE" ]] && etcd_path="$(remote_media etcd "$ETCD_SOURCE")"
-  overrides=("PG_SOURCE_PATH=$pg_path" "PATRONI_WHEEL_DIR=$wheel_path" "ETCD_SOURCE_PATH=$etcd_path")
-  # PGDG RPM packages always install into /usr/pgsql-<version>
-  if [[ -n "$PG_SOURCE" && -z "$PG_INSTALL_PREFIX" ]] && pkg_dir_or_rpm "$PG_SOURCE"; then
-    overrides+=("PG_INSTALL_PREFIX=/usr/pgsql-$PG_VERSION")
-  fi
+  overrides=("PG_SOURCE_PATH=$pg_path" "PATRONI_WHEEL_DIR=$wheel_path" "ETCD_SOURCE_PATH=$etcd_path"
+    "PG_INSTALL_PREFIX=$PG_INSTALL_PREFIX" "PG_BIN_DIR=$PG_BIN_DIR" "PG_DATA_DIR=$PG_DATA_DIR" "PG_WAL_DIR=$PG_WAL_DIR")
   mkdir -p "$CONF_OUT"
   chmod 700 "$GEN" "$CONF_OUT"
   if ! bash "$PROD/configuration/collect-infrastructure-config.sh" --non-interactive --env-file "$CONFIG" \
@@ -341,6 +348,52 @@ url_check() {   # URL HOW_TO_AVOID -> remote snippet
     "$(q "$1")" "$1" "$1" "$2"
 }
 
+# Pre-flight part for the PostgreSQL servers: the configured binary and data directories.
+# Nothing is changed - existing software/data that would be refused later is reported now.
+pg_paths_preflight() {
+  local existing=no
+  [[ -z "$PG_SOURCE" && "$PG_BIN_DIR" != "/usr/pgsql-$PG_VERSION/bin" ]] && existing=yes
+  printf 'bin=%s; data=%s; wal=%s; major=%s; existing=%s; pyml=%s\n' \
+    "$(q "$PG_BIN_DIR")" "$(q "$PG_DATA_DIR")" "$(q "$PG_WAL_DIR")" "$(q "$PG_VERSION")" "$existing" \
+    "$(q "${PATRONI_CONF_DIR:-/etc/patroni}/patroni.yml")"
+  cat <<'EOF'
+if [ -f "$pyml" ]; then
+  hb="$(sed -n "s/^  bin_dir: '\(.*\)'\$/\1/p" "$pyml" | head -n 1)"
+  hd="$(sed -n "s/^  data_dir: '\(.*\)'\$/\1/p" "$pyml" | head -n 1)"
+  hw="$(sed -n "s/^  - waldir: '\(.*\)'\$/\1/p" "$pyml" | head -n 1)"
+  if [ "${hb:-$bin}" != "$bin" ] || [ "${hd:-$data}" != "$data" ] || [ "${hw:-$wal}" != "$wal" ]; then
+    fail "this server is already deployed with PG_BIN_DIR=$hb PG_DATA_DIR=$hd PG_WAL_DIR=$hw ($pyml) - the PostgreSQL directories of a deployed cluster cannot be changed by re-deploying; set these values again with configure.sh"
+  fi
+fi
+if [ -x "$bin/postgres" ]; then
+  v="$("$bin/postgres" --version 2>/dev/null | awk '{print $3}')"
+  if [ "${v%%.*}" = "$major" ]; then ok "PostgreSQL $v is already installed in $bin (PG_BIN_DIR) - it is used as is"
+  else fail "$bin/postgres is PostgreSQL ${v:-unknown}, but PG_VERSION=$major - an existing installation is never replaced (choose another PG_BIN_DIR)"; fi
+elif [ "$existing" = yes ]; then
+  fail "PostgreSQL is not installed in $bin (PG_BIN_DIR): PG_SOURCE is empty and $bin is not the PGDG directory /usr/pgsql-$major/bin, so an existing installation is required there - install it, use PG_BIN_DIR=/usr/pgsql-$major/bin (PGDG download) or set PG_SOURCE to binaries/source code"
+elif [ -e "$bin" ] && [ ! -d "$bin" ]; then
+  fail "$bin (PG_BIN_DIR) exists but is not a directory"
+else
+  ok "PG_BIN_DIR $bin: PostgreSQL $major will be installed there"
+fi
+if [ -f "$data/PG_VERSION" ]; then
+  dv="$(cat "$data/PG_VERSION")"
+  if [ "$dv" = "$major" ]; then echo "INFO|PG_DATA_DIR $data already contains a PostgreSQL $dv database - it is kept, never re-initialised"
+  else fail "PG_DATA_DIR $data contains a PostgreSQL $dv database, but PG_VERSION=$major"; fi
+elif [ -e "$data" ] && [ ! -d "$data" ]; then
+  fail "PG_DATA_DIR $data exists but is not a directory"
+elif [ -d "$data" ] && [ -n "$(ls -A "$data" 2>/dev/null)" ]; then
+  fail "PG_DATA_DIR $data is not empty and is not a PostgreSQL data directory - use an empty or new directory (files are never deleted)"
+elif [ -d "$wal" ] && [ -n "$(ls -A "$wal" 2>/dev/null)" ]; then
+  fail "PG_WAL_DIR $wal is not empty, but PG_DATA_DIR $data has no database - use an empty WAL directory"
+else
+  ok "PG_DATA_DIR $data and PG_WAL_DIR $wal are empty or will be created"
+fi
+p="$data"; while [ ! -d "$p" ]; do p="$(dirname "$p")"; done
+echo "INFO|free space for PG_DATA_DIR: $(df -Ph "$p" | awk 'NR == 2 {print $4 " on " $6}')"
+EOF
+}
+
 preflight_script() {   # NODE -> remote bash script printing OK|..., FAIL|..., INFO|... lines
   local node="$1" p arch
   cat <<'EOF'
@@ -370,8 +423,10 @@ EOF
         url_check "https://github.com/etcd-io/etcd/releases/download/v$ETCD_VERSION/SHA256SUMS" "set ETCD_SOURCE in pgha.conf or allow internet access"
       fi ;;
     pg-*)
-      [[ -n "$PG_SOURCE" ]] || url_check "https://download.postgresql.org/pub/repos/yum/reporpms/" "set PG_SOURCE in pgha.conf or allow internet access"
-      [[ -n "$PATRONI_SOURCE" ]] || url_check "https://pypi.org/simple/patroni/" "set PATRONI_SOURCE in pgha.conf or allow internet access" ;;
+      [[ -n "$PG_SOURCE" || "$PG_BIN_DIR" != "/usr/pgsql-$PG_VERSION/bin" ]] \
+        || url_check "https://download.postgresql.org/pub/repos/yum/reporpms/" "set PG_SOURCE in pgha.conf or allow internet access"
+      [[ -n "$PATRONI_SOURCE" ]] || url_check "https://pypi.org/simple/patroni/" "set PATRONI_SOURCE in pgha.conf or allow internet access"
+      pg_paths_preflight ;;
     haproxy-*)
       printf 'if ip -o -4 addr show dev %s 2>/dev/null | awk "{print \\$4}" | cut -d/ -f1 | grep -qxF %s; then ok "%s is configured on %s"; else fail "%s is not configured on interface %s (VIP_INTERFACE)"; fi\n' \
         "$(q "$VIP_INTERFACE")" "$(q "${IP_OF[$node]}")" "${IP_OF[$node]}" "$VIP_INTERFACE" "${IP_OF[$node]}" "$VIP_INTERFACE"
@@ -509,6 +564,11 @@ confirm_deploy() {
   echo
   echo "Deployment plan - cluster '$CLUSTER_NAME', VIP $VIP:"
   for node in "${NODES[@]}"; do printf '  %-16s %-16s %s\n' "$node" "${IP_OF[$node]}" "${ROLES_OF[$node]}"; done
+  echo
+  echo "PostgreSQL $PG_VERSION on pg-node-01 and pg-node-02:"
+  echo "  programs (PG_BIN_DIR) : $PG_BIN_DIR - $(pg_bin_dir_note "$PG_BIN_DIR" "$PG_SOURCE" "$PG_VERSION")"
+  echo "  data (PG_DATA_DIR)    : $PG_DATA_DIR"
+  echo "  WAL (PG_WAL_DIR)      : $PG_WAL_DIR"
   echo
   [[ $ASSUME_YES == 1 ]] && { log_info "Confirmation: --yes"; return 0; }
   [[ -t 0 ]] || die "Confirmation required - run interactively or add --yes" 3

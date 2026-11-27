@@ -150,7 +150,10 @@ for key in "${!CLI_VALUE[@]}"; do printf -v "$key" '%s' "${CLI_VALUE[$key]}"; do
 # ---------------------------------------------------------------- field handling
 default_for() {   # NAME STATIC_DEFAULT
   case "$1" in
-    PG_INSTALL_PREFIX) if [[ -z "${PG_SOURCE_PATH:-}" ]]; then echo "/usr/pgsql-$PG_VERSION"; else echo "/opt/postgresql/$PG_VERSION"; fi ;;
+    PG_INSTALL_PREFIX)
+      if [[ "${PG_BIN_DIR:-}" == /*/bin ]]; then echo "${PG_BIN_DIR%/bin}"
+      elif [[ -z "${PG_SOURCE_PATH:-}" ]]; then echo "/usr/pgsql-$PG_VERSION"
+      else echo "/opt/postgresql/$PG_VERSION"; fi ;;
     PG_BIN_DIR) echo "$PG_INSTALL_PREFIX/bin" ;;
     PG_DATA_DIR) echo "/data/postgresql/$PG_VERSION/data" ;;
     PG_WAL_DIR) echo "/data/postgresql/$PG_VERSION/wal" ;;
@@ -234,7 +237,7 @@ require_distinct PG_PRIMARY_IP PG_SECONDARY_IP ETCD_NODE_01_IP ETCD_NODE_02_IP E
 (( KEEPALIVED_PRIORITY_MASTER > KEEPALIVED_PRIORITY_BACKUP )) || die "MASTER priority must be higher than BACKUP priority" 2
 same_subnet "$VIP" "$HAPROXY_NODE_01_IP" && same_subnet "$VIP" "$HAPROXY_NODE_02_IP" || die "VIP $VIP/$VIP_PREFIX is not in the same subnet as both HAProxy servers" 2
 if [[ -z "$PG_SOURCE_PATH" && "$PG_BIN_DIR" != "/usr/pgsql-$PG_VERSION/bin" ]]; then
-  log_warn "PGDG packages install binaries into /usr/pgsql-$PG_VERSION/bin, but PG_BIN_DIR=$PG_BIN_DIR"
+  log_warn "PG_BIN_DIR=$PG_BIN_DIR is not the PGDG directory /usr/pgsql-$PG_VERSION/bin and no PostgreSQL source is given: PostgreSQL $PG_VERSION must already be installed in $PG_BIN_DIR"
 fi
 log_ok "All values validated"
 

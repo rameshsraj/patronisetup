@@ -236,3 +236,105 @@ tls_problem() {   # DIR "REQUIRED FILE NAMES"
 
 # pkg_dir_or_rpm PATH : true for an .rpm file or a directory that contains .rpm files.
 pkg_dir_or_rpm() { [[ ( -f "$1" && "$1" == *.rpm ) ]] || { [[ -d "$1" ]] && compgen -G "$1/*.rpm" >/dev/null; }; }
+
+# ---------------------------------------------------------------- PostgreSQL installation paths
+# PG_BIN_DIR (where the PostgreSQL programs are installed) and PG_DATA_DIR (the database files)
+# are REQUIRED settings: there is no silent default, the operator enters them in configure.sh.
+
+# pg_source_kind PG_SOURCE -> repository | rpm | source | binaries | unknown
+# repository = PG_SOURCE empty (PGDG download, or an existing installation in PG_BIN_DIR)
+pg_source_kind() {
+  local p="$1" rel top
+  [[ -z "$p" ]] && { echo repository; return 0; }
+  if [[ -d "$p" ]]; then
+    if compgen -G "$p/*.rpm" >/dev/null; then echo rpm
+    elif [[ -f "$p/configure" && -d "$p/src/backend" ]]; then echo source
+    elif [[ -e "$p/bin/postgres" ]]; then echo binaries
+    else echo unknown; fi
+    return 0
+  fi
+  case "$p" in
+    *.rpm) echo rpm; return 0 ;;
+    *.tar|*.tar.gz|*.tgz|*.tar.bz2|*.tar.xz) ;;
+    *) echo unknown; return 0 ;;
+  esac
+  rel="$(tar -tf "$p" 2>/dev/null | sed -e 's#^\./##' -e '/^$/d')" || { echo unknown; return 0; }
+  top="$(cut -d/ -f1 <<< "$rel" | sort -u)"
+  [[ "$(wc -l <<< "$top")" == 1 ]] && rel="$(sed -n "s#^$top/##p" <<< "$rel")"
+  if grep -Eq '^[^/]+\.rpm$' <<< "$rel"; then echo rpm
+  elif grep -qx 'configure' <<< "$rel" && grep -q '^src/backend/' <<< "$rel"; then echo source
+  elif grep -qx 'bin/postgres' <<< "$rel"; then echo binaries
+  else echo unknown; fi
+}
+
+# Directories that must never be used as (or contain) the PostgreSQL installation or data
+# directory itself: they belong to the operating system or are replaced/cleaned automatically.
+pg_reserved_dir_problem() {   # DIR
+  local d="$1"
+  case "$d" in
+    /bin|/boot|/dev|/etc|/home|/lib|/lib64|/media|/mnt|/opt|/proc|/root|/run|/sbin|/srv|/sys|/tmp|/usr|/usr/bin|/usr/lib|/usr/lib64|/usr/local|/usr/local/bin|/usr/sbin|/usr/share|/var|/var/lib|/var/log|/var/tmp)
+      echo "$d is a system directory - use a dedicated directory, e.g. $d/postgresql/<version>/..."; return 1 ;;
+    /tmp/*|/var/tmp/*|/run/*|/proc/*|/sys/*|/dev/*)
+      echo "$d is on a temporary or virtual file system - its content can be lost; use persistent storage"; return 1 ;;
+    /opt/pgha|/opt/pgha/*)
+      echo "$d is inside /opt/pgha, which deploy.sh replaces on every server"; return 1 ;;
+    /etc/*|/usr/bin/*|/usr/sbin/*|/bin/*|/sbin/*)
+      echo "$d is inside a system directory - use a dedicated directory"; return 1 ;;
+  esac
+  return 0
+}
+
+# pg_bin_dir_problem BIN_DIR PG_SOURCE PG_VERSION
+# Prints why BIN_DIR cannot be used and returns 1; prints nothing and returns 0 when it is fine.
+pg_bin_dir_problem() {
+  local d="$1" src="$2" major="$3" kind
+  [[ -n "$d" ]] || { echo "required - enter the directory for the PostgreSQL programs (postgres, initdb, pg_ctl, psql ...), e.g. /usr/pgsql-$major/bin for RPM packages or /opt/postgresql/$major/bin for binaries"; return 1; }
+  is_abs_path "$d" || { echo "an absolute path without spaces is required"; return 1; }
+  [[ "$d" == */bin && "$d" != /bin && "$d" != /usr/bin && "$d" != /usr/local/bin ]] \
+    || { echo "must be a dedicated directory ending in /bin, e.g. /opt/postgresql/$major/bin - its parent directory is the PostgreSQL installation directory"; return 1; }
+  pg_reserved_dir_problem "${d%/bin}" || return 1
+  kind="$(pg_source_kind "$src")"
+  case "$kind" in
+    rpm)
+      [[ "$d" == "/usr/pgsql-$major/bin" ]] \
+        || { echo "PG_SOURCE contains RPM packages, which always install into /usr/pgsql-$major/bin (the path is fixed inside the packages) - enter /usr/pgsql-$major/bin, or point PG_SOURCE to PostgreSQL binaries or source code to install into $d"; return 1; } ;;
+  esac
+  return 0
+}
+
+# pg_bin_dir_note BIN_DIR PG_SOURCE PG_VERSION -> one line describing how PostgreSQL gets into BIN_DIR
+pg_bin_dir_note() {
+  local d="$1" src="$2" major="$3"
+  case "$(pg_source_kind "$src")" in
+    repository)
+      if [[ "$d" == "/usr/pgsql-$major/bin" ]]; then
+        echo "PostgreSQL $major is installed from the PGDG repository into $d (or used as is when already installed there)"
+      else
+        echo "PG_SOURCE is empty and $d is not the PGDG directory: PostgreSQL $major must ALREADY be installed in $d on both PostgreSQL servers (deploy.sh pre-flight checks it; nothing is downloaded)"
+      fi ;;
+    rpm)      echo "the RPM packages from $src are installed - programs in $d" ;;
+    binaries) echo "the binaries from $src are copied into ${d%/bin} (programs in $d)" ;;
+    source)   echo "PostgreSQL is built from the source code in $src and installed into ${d%/bin} (programs in $d)" ;;
+    *)        echo "PostgreSQL programs in $d" ;;
+  esac
+}
+
+# pg_dir_problem NAME DIR BIN_DIR [OTHER_NAME OTHER_DIR]
+# Data / WAL directory checks: required, absolute, not a system directory, not inside the
+# installation directory, and separate from OTHER_DIR (neither inside the other).
+pg_dir_problem() {
+  local name="$1" d="$2" bin="$3" other_name="${4:-}" other="${5:-}" prefix
+  [[ -n "$d" ]] || { echo "required - enter the directory for the PostgreSQL database files, e.g. /data/postgresql/17/data or /pgdata/17/data (a dedicated file system is recommended)"; return 1; }
+  is_abs_path "$d" || { echo "an absolute path without spaces is required"; return 1; }
+  pg_reserved_dir_problem "$d" || return 1
+  if [[ -n "$bin" ]]; then
+    prefix="${bin%/bin}"
+    if [[ "$d/" == "$prefix/"* || "$prefix/" == "$d/"* ]]; then
+      echo "$d must not be inside the PostgreSQL installation directory $prefix (or contain it) - keep software and data apart"; return 1
+    fi
+  fi
+  if [[ -n "$other" ]] && [[ "$d/" == "$other/"* || "$other/" == "$d/"* ]]; then
+    echo "$name and $other_name ($other) must be separate directories (neither inside the other)"; return 1
+  fi
+  return 0
+}

@@ -61,11 +61,20 @@ HAPROXY_SOURCE=''
 # Keepalived: keepalived RPM file or directory with it (empty = dnf repositories)
 KEEPALIVED_SOURCE=''
 
-# ---- Storage on the servers
-# PostgreSQL data directory (empty = /data/postgresql/<version>/data)
-PG_DATA_DIR=''
-# PostgreSQL WAL directory (empty = /data/postgresql/<version>/wal)
-PG_WAL_DIR=''
+# ---- PostgreSQL installation and data directories on pg-node-01 and pg-node-02 (REQUIRED)
+# PostgreSQL binary (bin) installation directory - REQUIRED
+#   RPM packages (PG_SOURCE empty or an RPM directory): always /usr/pgsql-<version>/bin
+#   binaries / source code in PG_SOURCE: any dedicated directory ending in /bin; the software is
+#   installed into its parent, e.g. /opt/postgresql/17/bin -> /opt/postgresql/17
+#   PG_SOURCE empty + another directory: PostgreSQL must already be installed there
+PG_BIN_DIR='/usr/pgsql-17/bin'
+# PostgreSQL data directory - REQUIRED (empty or new; an existing database is never overwritten)
+PG_DATA_DIR='/data/postgresql/17/data'
+# PostgreSQL WAL directory (separate from the data directory; configure.sh suggests <parent of PG_DATA_DIR>/wal)
+PG_WAL_DIR='/data/postgresql/17/wal'
+# These three directories cannot be changed by deploy.sh once the cluster is deployed.
+
+# ---- Storage on the etcd servers
 # etcd data directory
 ETCD_DATA_DIR='/var/lib/etcd'
 

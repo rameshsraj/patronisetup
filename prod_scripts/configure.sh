@@ -10,6 +10,9 @@
 #   - the software sources. A path (file or directory on THIS server) is copied to the servers
 #     and installed from there; an EMPTY value means "download from the internet automatically"
 #     (PostgreSQL: PGDG repository, Patroni: PyPI, etcd: GitHub, HAProxy/Keepalived: dnf)
+#   - REQUIRED PostgreSQL paths on both PostgreSQL servers: the binary installation directory
+#     (PG_BIN_DIR, e.g. /usr/pgsql-17/bin for RPMs, /opt/postgresql/17/bin for binaries) and the
+#     data directory (PG_DATA_DIR); the WAL directory defaults to <parent of PG_DATA_DIR>/wal
 #   - database, Patroni, etcd and VRRP passwords (Enter on an empty value = generate)
 #
 # Usage:
@@ -68,9 +71,11 @@ FIELDS=(
   "ETCD_SOURCE|src_etcd|etcd: release archive etcd-v<version>-linux-amd64.tar.gz, SHA256SUMS next to it is used (empty = GitHub)|"
   "HAPROXY_SOURCE|src_rpm|HAProxy: haproxy RPM file or directory with it (add socat for offline) (empty = dnf repositories)|"
   "KEEPALIVED_SOURCE|src_rpm|Keepalived: keepalived RPM file or directory with it (empty = dnf repositories)|"
-  "#Storage on the servers"
-  "PG_DATA_DIR|optpath|PostgreSQL data directory (empty = /data/postgresql/<version>/data)|"
-  "PG_WAL_DIR|optpath|PostgreSQL WAL directory (empty = /data/postgresql/<version>/wal)|"
+  "#PostgreSQL installation and data directories on pg-node-01 and pg-node-02 (REQUIRED)"
+  "PG_BIN_DIR|pgbin|PostgreSQL binary (bin) installation directory - REQUIRED|"
+  "PG_DATA_DIR|pgdata|PostgreSQL data directory - REQUIRED|"
+  "PG_WAL_DIR|pgwal|PostgreSQL WAL directory (separate from the data directory)|"
+  "#Storage on the etcd servers"
   "ETCD_DATA_DIR|path|etcd data directory|/var/lib/etcd"
   "#Database and cluster credentials (empty = generated)"
   "PG_SUPERUSER_PASSWORD|secret|PostgreSQL superuser (postgres) password|"
@@ -174,8 +179,10 @@ fi
 default_for() {   # NAME STATIC_DEFAULT
   case "$1" in
     SSH_IDENTITY) echo "$HOME/.ssh/id_ed25519" ;;
+    PG_WAL_DIR) [[ -n "${PG_DATA_DIR:-}" ]] && echo "$(dirname "$PG_DATA_DIR")/wal" ;;
     *) echo "$2" ;;
   esac
+  return 0
 }
 
 generated_value() {   # TYPE
@@ -221,7 +228,28 @@ field_problem() {   # NAME TYPE VALUE -> prints a description of the problem
     src_etcd)   source_problem etcd "$v" "${ETCD_VERSION:-}" || true ;;
     src_rpm)    local pkg="${1%_SOURCE}"; source_problem rpm "$v" "${pkg,,}" || true ;;
     src_tls)    source_problem tls "$v" "$(tls_required_files "${PG_SSL_ENABLED:-no}" "${ETCD_TLS_ENABLED:-no}")" || true ;;
+    pgbin)      pg_bin_dir_problem "$v" "${PG_SOURCE:-}" "${PG_VERSION:-}" || true ;;
+    pgdata)     pg_dir_problem PG_DATA_DIR "$v" "${PG_BIN_DIR:-}" || true ;;
+    pgwal)      pg_dir_problem PG_WAL_DIR "$v" "${PG_BIN_DIR:-}" PG_DATA_DIR "${PG_DATA_DIR:-}" || true ;;
   esac
+}
+
+# Explanation shown before the question of a REQUIRED PostgreSQL path.
+path_hint() {   # NAME
+  case "$1" in
+    PG_BIN_DIR)
+      case "$(pg_source_kind "${PG_SOURCE:-}")" in
+        repository) echo "  PG_SOURCE is empty = PostgreSQL from the PGDG repository: the packages install into /usr/pgsql-${PG_VERSION}/bin."
+                    echo "  (Another directory is only possible for an installation that already exists there, or with binaries/source code in PG_SOURCE.)" ;;
+        rpm) echo "  PG_SOURCE = RPM packages ($PG_SOURCE): RPMs always install into /usr/pgsql-${PG_VERSION}/bin - enter that directory."
+             echo "  (For another directory provide binaries or source code in PG_SOURCE instead.)" ;;
+        *) echo "  PG_SOURCE contains binaries or source code: they are installed into the parent of this directory,"
+           echo "  e.g. /opt/postgresql/${PG_VERSION}/bin -> installation directory /opt/postgresql/${PG_VERSION}." ;;
+      esac ;;
+    PG_DATA_DIR) echo "  The database files of pg-node-01 and pg-node-02 (same path on both). It must be empty or not exist yet"
+                 echo "  (an existing database is never overwritten). A dedicated file system with enough space is recommended." ;;
+  esac
+  return 0
 }
 
 read_secret() {   # PROMPT -> sets ANSWER (asks twice for a newly typed value)
@@ -259,10 +287,14 @@ for f in "${FIELDS[@]}"; do
           answer="${ANSWER:-$current}"
           [[ -z "$answer" ]] && answer="$(generated_value "$type")" ;;
         *)
-          read -r -p "$question [$current]: " answer
+          [[ "$type" == pg* ]] && path_hint "$name"
+          shown="$current"
+          [[ -z "$shown" && "$type" =~ ^(ip|pgbin|pgdata)$ ]] && shown="required"
+          read -r -p "$question [$shown]: " answer
           [[ -z "$answer" ]] && answer="$current"
           [[ "$type" == src_* && "$answer" == "-" ]] && answer=""   # '-' clears a source path
           [[ "$type" == src_* ]] && answer="$(absolute_path "$answer")"
+          [[ "$type" == pg* && "$answer" != / ]] && answer="${answer%/}"
           [[ -z "$answer" && "$type" == token ]] && answer="$(generated_value "$type")" ;;
       esac
       problem="$(field_problem "$name" "$type" "$answer")"
@@ -273,8 +305,10 @@ for f in "${FIELDS[@]}"; do
     current="$answer"
     [[ "$type" == src_* && -n "$current" ]] && echo "  -> will be copied from $current"
     [[ "$type" == src_* && -z "$current" ]] && echo "  -> will be downloaded from the internet by the servers"
+    [[ "$type" == pgbin ]] && echo "  -> $(pg_bin_dir_note "$current" "${PG_SOURCE:-}" "$PG_VERSION")"
   else
     [[ "$type" == src_* ]] && current="$(absolute_path "$current")"
+    [[ "$type" == pg* && "$current" != / ]] && current="${current%/}"
     [[ -z "$current" ]] && current="$(generated_value "$type")"
     problem="$(field_problem "$name" "$type" "$current")"
     [[ -z "$problem" ]] || problems+=("$name: $problem")
@@ -294,6 +328,8 @@ for key in PG_SOURCE PATRONI_SOURCE ETCD_SOURCE HAPROXY_SOURCE KEEPALIVED_SOURCE
     log_info "$key: empty - the servers download it from the internet"
   fi
 done
+log_info "PostgreSQL programs : $(pg_bin_dir_note "$PG_BIN_DIR" "$PG_SOURCE" "$PG_VERSION")"
+log_info "PostgreSQL data     : $PG_DATA_DIR   WAL: $PG_WAL_DIR   (on $PG_PRIMARY_IP and $PG_SECONDARY_IP)"
 
 # ---------------------------------------------------------------- write the file
 quote() { if [[ "$1" != *"'"* ]]; then printf "'%s'" "$1"; else printf '%q' "$1"; fi; }
@@ -327,7 +363,7 @@ write_config
 check_dir="$(mktemp -d)"
 trap 'rm -rf "$check_dir"' EXIT
 if bash "$PROD/configuration/collect-infrastructure-config.sh" --non-interactive --env-file "$CONFIG" \
-     --output-dir "$check_dir/out" > "$check_dir/log" 2>&1; then
+     --output-dir "$check_dir/out" "PG_SOURCE_PATH=$PG_SOURCE" > "$check_dir/log" 2>&1; then
   grep -E '\[WARN' "$check_dir/log" || true
   log_ok "All cluster values validated (server-scripts/configuration/collect-infrastructure-config.sh)"
 else
