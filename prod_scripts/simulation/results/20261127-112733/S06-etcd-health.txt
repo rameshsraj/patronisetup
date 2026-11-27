@@ -1,3 +1,0 @@
-https://172.30.80.11:2379 is healthy: successfully committed proposal: took = 20.921848ms
-https://172.30.80.13:2379 is healthy: successfully committed proposal: took = 20.935449ms
-https://172.30.80.12:2379 is healthy: successfully committed proposal: took = 27.17594ms

@@ -7,7 +7,9 @@ prod_scripts/pgha.conf.*
 !prod_scripts/pgha.conf.example
 prod_scripts/generated/
 prod_scripts/logs/
-prod_scripts/simulation/last-run.log
+
+# Local Docker simulation and its results - kept locally only
+prod_scripts/simulation/
 
 # Real environment files of the server scripts (keep *.env.example templates)
 prod_scripts/server-scripts/configuration/*.env

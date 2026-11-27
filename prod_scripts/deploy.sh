@@ -49,6 +49,11 @@ done
 
 REMOTE_DIR="/opt/pgha"
 MEDIA_DIR="$REMOTE_DIR/media"
+# deploy.sh may run on one of the cluster servers (e.g. the PostgreSQL primary); it overwrites
+# $REMOTE_DIR there, so prod_scripts itself must live somewhere else
+case "$(cd "$HERE" && pwd -P)/" in
+  "$REMOTE_DIR"/*) die "prod_scripts is inside $REMOTE_DIR, which deploy.sh replaces on every server - clone it elsewhere (e.g. /root/patronisetup)" 2 ;;
+esac
 GEN="$HERE/generated"
 CONF_OUT="$GEN/config"
 TLS_DIR="$GEN/tls"

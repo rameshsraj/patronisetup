@@ -1,7 +1,8 @@
 # patronisetup - automated PostgreSQL HA deployment (Patroni + etcd + HAProxy + Keepalived)
 
-`prod_scripts/` installs a highly available PostgreSQL cluster on seven Linux servers from
-**one administration server**, over SSH, with two commands:
+`prod_scripts/` installs a highly available PostgreSQL cluster on seven RHEL servers. Both
+scripts run on **one server** - for example the PostgreSQL primary server - and reach all seven
+servers over SSH, with two commands:
 
 ```bash
 bash prod_scripts/configure.sh      # once: IPs, SSH user/password, software sources, passwords
@@ -18,26 +19,32 @@ bash prod_scripts/deploy.sh         # everything else, automatically
 | VIP | application address: port **5000** = primary (read/write), port **5001** = replicas (read-only) |
 
 Default versions: PostgreSQL 17, Patroni 4.1.5, etcd 3.6.16, HAProxy and Keepalived from the
-servers' dnf repositories.
+RHEL repositories.
 
 ## Where to run the scripts
 
-Run `configure.sh` and `deploy.sh` on a **separate administration (jump) server** - not on one
-of the seven cluster servers and not on Windows directly:
+Run `configure.sh` and `deploy.sh` (as `root`, recommended) on **one of the seven servers, e.g. the PostgreSQL
+primary (pg-node-01)** - or on any other RHEL server with SSH access to all seven. In this README
+that server is called the *administration server*.
 
 | Requirement | Details |
 |---|---|
-| Operating system | Linux with bash 4+ (RHEL / Rocky / Alma / Oracle Linux 8-10 recommended) |
-| Network | SSH (default port 22) to all seven servers |
-| Tools | `ssh`, `ssh-keygen`, `tar`, `openssl`, `awk`, `sed`, `grep`, `sha256sum` (`dnf install openssh-clients openssl tar`) |
-| SSH password login | OpenSSH 8.4+ (uses `SSH_ASKPASS`) or `sshpass`; only needed until the SSH key is installed |
-| User | any user - root is **not** required on the administration server |
+| Operating system | RHEL 8, 9 or 10 (all seven servers), with systemd |
+| Location of the repository | anywhere except `/opt/pgha` (deploy.sh replaces that directory on every server), e.g. `/root/patronisetup` |
+| Network | SSH (default port 22) from this server to all seven servers - **including itself**: deploy.sh also reaches the local server over SSH |
+| Tools | `ssh`, `ssh-keygen`, `tar`, `openssl`, `sha256sum` - part of a standard RHEL installation (`dnf install openssh-clients openssl tar`) |
+| SSH password login | RHEL 9/10: built in. RHEL 8 (OpenSSH 8.0) needs `sshpass` (EPEL) - or install the SSH key yourself before running deploy.sh |
 | Software sources | local copies of the software (optional) must be on this server - see below |
 
-The **cluster servers** need RHEL / Rocky / Alma / Oracle Linux 8-10 with systemd, and an SSH
-user that is `root` or has passwordless `sudo`. Each server receives and runs only the scripts of
-its own role. Servers without a local software source need internet access (checked by the
-pre-flight).
+On **all seven servers**: an SSH user that is `root` or has passwordless `sudo`, and access to the
+RHEL BaseOS/AppStream repositories (registered with `subscription-manager` or a local mirror).
+Servers without a local software source also need internet access to the download sites below
+(checked by the pre-flight). Each server receives and runs only the scripts of its own role.
+
+When the scripts run on a cluster server, that server keeps `prod_scripts/pgha.conf` (passwords),
+`prod_scripts/generated/` (the internal CA key) and `prod_scripts/logs/`: keep the directory
+readable by root only and back up `pgha.conf` and `generated/` - they are needed to re-run
+`deploy.sh` or to replace a server, also when this server is lost.
 
 ## Repository layout
 
@@ -53,14 +60,14 @@ prod_scripts/
     etcd-node-0[1-3]/  postgres-primary/  postgres-secondary/
     haproxy-node-0[1-2]/  keepalived-master/  keepalived-backup/
     operations/           cluster-status, check-replication, check-vip, switchover, recovery
-  simulation/             local Docker simulation of a full production deployment + results
 ```
 
 ## Quick start
 
 ```bash
-git clone https://github.com/rameshsraj/patronisetup.git
-cd patronisetup/prod_scripts
+# on the PostgreSQL primary server (pg-node-01), as root
+git clone https://github.com/rameshsraj/patronisetup.git /root/patronisetup
+cd /root/patronisetup/prod_scripts
 
 bash configure.sh                    # interactive; Enter keeps the value shown in [brackets]
 bash deploy.sh --validate-only       # SSH key set-up + pre-flight of all servers, installs nothing
@@ -152,42 +159,13 @@ exit code 2 and the reason - no configuration is written and no server is touche
 | 3 | cancelled |
 | 4 | SSH access could not be set up - set up SSH and re-run |
 
-## Local simulation (tested before release)
-
-`prod_scripts/simulation/` reproduces a production deployment with Docker: seven empty
-Rocky Linux 9 containers (systemd + sshd, login user with sudo, random password, no SSH keys)
-and a separate administration container that runs `configure.sh` and `deploy.sh` exactly as
-documented above - the servers are reached over SSH only.
-
-```bash
-cd prod_scripts/simulation
-bash simulate.sh all        # Linux shell or Git Bash on Windows with Docker Desktop
-```
-
-| Test | Checks |
-|---|---|
-| S01 | `configure.sh` creates `pgha.conf` (mode 600, passwords generated, values validated) |
-| S02 | software source validation: 20 invalid paths rejected (missing, relative, empty, incomplete, damaged, wrong version, checksum mismatch, wrong RPM, bad TLS), 5 valid paths accepted, `deploy.sh` stops before SSH when a path disappeared after `configure.sh` |
-| S03 | wrong SSH password: `deploy.sh` stops with exit 4, nothing copied to any server |
-| S04 | correct password: SSH key installed on all servers, pre-flight passes, password removed from `pgha.conf` |
-| S05 | full automatic deployment of all seven servers + verification |
-| S06 | independent checks: leader/replica, etcd 3/3, VIP on MASTER, SQL + TLS through the VIP, software from local path vs. internet, role separation |
-| S07 | `deploy.sh` re-run is idempotent (same system identifier, data preserved) |
-| S08 | automatic failover: primary stopped, writes continue through the VIP, old primary rejoins as replica |
-| S09 | no passwords in any captured log |
-
-**Latest run: 9 passed, 0 failed** (12 min 45 s; Rocky Linux 9.9 servers, PostgreSQL 17.12,
-Patroni 4.1.5, etcd 3.6.16, HAProxy 2.8.14, Keepalived 2.2.8; failover: writes through the VIP
-after 12 s, old primary back as replica after 3 s) -
-[report.md](prod_scripts/simulation/results/20261127-112733/report.md). The results folder
-also contains the console output of each test (`S0x-*`), `admin-logs/` of every deploy.sh run
-and `server-logs/` (`/var/log/pgha`) of every server.
-
 ## Notes
 
 - **Applications** should connect to the VIP with a connect timeout (e.g.
   `connect_timeout=5` / `PGCONNECT_TIMEOUT`) and retry: during a failover the write port is
-  unavailable for a few seconds (12-15 s in the simulation).
+  unavailable for a few seconds (about 15 s in testing).
+- After a failed SSH password, OpenSSH 9.8+ servers (e.g. RHEL 10) refuse connections from
+  that address for a while (`PerSourcePenalties`); deploy.sh waits for this (up to 300 s).
 - `pgha.conf` contains passwords: it is created with mode 600 and is excluded from git
   (`.gitignore`). Never commit it, the `generated/` directory or the `logs/` directory.
 - Day-2 operations (status, switchover, recovery of an old primary) are in

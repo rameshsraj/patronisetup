@@ -1,7 +1,0 @@
-etcd-node-01: common/ configuration/ configuration/etcd-node-01.env etcd-node-01/ media/ operations/ 
-etcd-node-02: common/ configuration/ configuration/etcd-node-02.env etcd-node-02/ media/ operations/ 
-etcd-node-03: common/ configuration/ configuration/etcd-node-03.env etcd-node-03/ media/ operations/ 
-pg-node-01: common/ configuration/ configuration/postgres-primary.env media/ operations/ postgres-primary/ 
-pg-node-02: common/ configuration/ configuration/postgres-secondary.env media/ operations/ postgres-secondary/ 
-haproxy-node-01: common/ configuration/ configuration/haproxy-node-01.env configuration/keepalived-master.env haproxy-node-01/ keepalived-master/ operations/ 
-haproxy-node-02: common/ configuration/ configuration/haproxy-node-02.env configuration/keepalived-backup.env haproxy-node-02/ keepalived-backup/ operations/ 

@@ -151,7 +151,9 @@ pg_detect_source() {
       *.tar.gz|*.tgz|*.tar.bz2|*.tar.xz|*.tar) ;;
       *) die "PG_SOURCE_PATH=$p is not a directory, .rpm or .tar archive" 2 ;;
     esac
-    PG_WORK_DIR="$(mktemp -d)"
+    # not in /tmp: hardened servers (CIS) mount /tmp noexec, source code and binaries must execute
+    install -d -m 0700 /var/lib/pgha-work
+    PG_WORK_DIR="$(mktemp -d /var/lib/pgha-work/source.XXXXXX)"
     log_info "Extracting $p"
     tar -xf "$p" -C "$PG_WORK_DIR"
     p="$PG_WORK_DIR"
@@ -200,7 +202,8 @@ pg_install_from_source() {
   [[ "${version%%.*}" == "$PG_VERSION" ]] || die "Source code is PostgreSQL '$version', but PG_VERSION=$PG_VERSION" 2
   log_info "Building PostgreSQL $version from source ($PG_SOURCE_DIR)"
   pkg_install gcc make pkgconf-pkg-config readline-devel zlib-devel openssl-devel libicu-devel
-  build="$(mktemp -d)"
+  install -d -m 0700 /var/lib/pgha-work
+  build="$(mktemp -d /var/lib/pgha-work/build.XXXXXX)"   # not /tmp (may be noexec)
   (
     cd "$build"
     "$PG_SOURCE_DIR/configure" --prefix="$PG_INSTALL_PREFIX" --bindir="$PG_BIN_DIR" --with-openssl --with-icu

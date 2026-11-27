@@ -209,7 +209,8 @@ choose_password_method() {
   if [[ "$v" =~ OpenSSH_(for_Windows_)?([0-9]+)\.([0-9]+) ]] &&
      (( BASH_REMATCH[2] > 8 || (BASH_REMATCH[2] == 8 && BASH_REMATCH[3] >= 4) )); then
     PASSWORD_METHOD=askpass
-    ASKPASS_DIR="$(mktemp -d)"
+    # not in /tmp: hardened servers (CIS) mount /tmp noexec and the helper must be executable
+    ASKPASS_DIR="$(mktemp -d "${HOME:-/root}/.pgha-askpass.XXXXXX")"
     chmod 700 "$ASKPASS_DIR"
     cat > "$ASKPASS_DIR/askpass" <<'EOF'
 #!/bin/sh
@@ -234,6 +235,31 @@ ssh_with_password() {   # PASSWORD USER IP REMOTE_COMMAND  (stdin is forwarded)
 
 ssh_with_key() {   # USER IP REMOTE_COMMAND
   ssh "${SSH_KEY_OPTS[@]}" "$1@$2" "$3" < /dev/null
+}
+
+# OpenSSH 9.8+ sshd (PerSourcePenalties, e.g. RHEL 10) drops EVERY connection from an address
+# for a while after failed logins, for example after a mistyped password. ssh then fails before
+# authentication. ssh_retry_dropped ROLE COMMAND... runs COMMAND (output in SSH_OUT) and retries
+# while the server drops the connection, for at most PGHA_SSH_DROP_WAIT seconds (wall clock).
+SSH_DROP_WAIT="${PGHA_SSH_DROP_WAIT:-300}"
+PREAUTH_DROP='kex_exchange_identification|Connection reset by|Connection closed by [^ ]+ port [0-9]+'
+ssh_retry_dropped() {
+  local role="$1" end=$((SECONDS + SSH_DROP_WAIT)) rc warned=0
+  shift
+  while true; do
+    rc=0
+    SSH_OUT="$("$@" 2>&1)" || rc=$?
+    if (( rc != 255 )) || ! grep -Eq "$PREAUTH_DROP" <<< "$SSH_OUT"; then return "$rc"; fi
+    if (( SECONDS >= end )); then
+      log_error "[$role] ${IP_OF[$role]} still closes SSH connections from this server after ${SSH_DROP_WAIT}s (sshd penalty after failed logins, MaxStartups or a firewall)"
+      return "$rc"
+    fi
+    if (( warned == 0 )); then
+      log_warn "[$role] ${IP_OF[$role]} closes SSH connections from this server before login - sshd blocks an address for a while after failed logins (PerSourcePenalties). Waiting up to ${SSH_DROP_WAIT}s"
+      warned=1
+    fi
+    sleep 10
+  done
 }
 
 # Remote (POSIX sh): append the public key read from stdin to ~/.ssh/authorized_keys once.
@@ -275,18 +301,25 @@ PUBKEY="$(head -n 1 "$IDENTITY.pub")"
 declare -A STATUS_OF=() HOST_OF=() OS_OF=() ADMIN_OF=()
 failures=0
 
+install_key_once() { ssh_with_password "$PW" "$user" "$ip" "$INSTALL_KEY_CMD" <<< "$PUBKEY"; }
+
 install_key() {   # ROLE -> 0 when the key was installed
   local role="$1" ip="${IP_OF[$1]}" user="${USER_OF[$1]}" attempt out force=""
   choose_password_method
   for attempt in 1 2 3; do
     password_for "$role" $force || return 1
-    if out="$(ssh_with_password "$PW" "$user" "$ip" "$INSTALL_KEY_CMD" <<< "$PUBKEY" 2>&1)"; then
+    if ssh_retry_dropped "$role" install_key_once; then
       log_ok "[$role] public key installed for $user@$ip"
       return 0
     fi
+    out="$SSH_OUT"
     if [[ "$out" == *"IDENTIFICATION HAS CHANGED"* || "$out" == *"Host key verification failed"* ]]; then
       STATUS_OF[$role]="HOST KEY MISMATCH"
       log_error "[$role] host key of $ip differs from ~/.ssh/known_hosts. Verify the server, then remove the old key: ssh-keygen -R $ip"
+      return 1
+    fi
+    if [[ "$out" == *"ssh_askpass"* ]]; then
+      log_error "[$role] the password helper could not run ($ASKPASS_DIR, noexec file system?): $out"
       return 1
     fi
     if [[ "$out" != *"Permission denied"* ]]; then
@@ -313,7 +346,7 @@ for entry in "${SERVERS[@]}"; do
     log_error "[$role] $ip:$SSH_PORT is not reachable (server down, sshd stopped, firewall or routing)"
     failures=$((failures + 1)); continue
   fi
-  if ssh_with_key "$user" "$ip" true >/dev/null 2>&1; then
+  if ssh_retry_dropped "$role" ssh_with_key "$user" "$ip" true; then
     STATUS_OF[$role]="OK (already)"
   elif [[ $CHECK_ONLY == 1 ]]; then
     STATUS_OF[$role]="NO KEY ACCESS"

@@ -33,6 +33,9 @@ source_problem() {
   [[ -r "$p" ]] || { echo "$p is not readable by user $(id -un)"; return 1; }
   [[ ! -d "$p" || -x "$p" ]] || { echo "directory $p cannot be opened by user $(id -un)"; return 1; }
   [[ ! -f "$p" || -s "$p" ]] || { echo "$p is an empty file"; return 1; }
+  case "$(cd "$(dirname "$p")" && pwd -P)/" in
+    /opt/pgha/*) echo "$p is inside /opt/pgha, which deploy.sh replaces on the servers - keep the software somewhere else"; return 1 ;;
+  esac
   base="$(basename "$p")"
   [[ "$base" =~ ^[A-Za-z0-9][A-Za-z0-9._+-]*$ ]] || { echo "name '$base' may only contain letters, digits and . _ + -"; return 1; }
   case "$kind" in
