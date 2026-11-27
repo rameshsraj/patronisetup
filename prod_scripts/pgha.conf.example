@@ -1,0 +1,98 @@
+# pgha.conf - deployment configuration of prod_scripts/deploy.sh (PostgreSQL HA cluster).
+# TEMPLATE: create the real file with  bash configure.sh  (it asks for every value, generates
+# missing passwords, validates everything and writes prod_scripts/pgha.conf with mode 600).
+# pgha.conf contains passwords: keep mode 600 and never commit it.
+
+# ---- Servers - the seven cluster servers and the application virtual IP
+# Cluster name (Patroni scope)
+CLUSTER_NAME='pgha-cluster'
+# etcd-node-01 IP
+ETCD_NODE_01_IP='10.10.10.11'
+# etcd-node-02 IP
+ETCD_NODE_02_IP='10.10.10.12'
+# etcd-node-03 IP
+ETCD_NODE_03_IP='10.10.10.13'
+# PostgreSQL primary member name
+PG_PRIMARY_HOSTNAME='pg-node-01'
+# pg-node-01 (PostgreSQL primary) IP
+PG_PRIMARY_IP='10.10.10.21'
+# PostgreSQL secondary member name
+PG_SECONDARY_HOSTNAME='pg-node-02'
+# pg-node-02 (PostgreSQL secondary) IP
+PG_SECONDARY_IP='10.10.10.22'
+# haproxy-node-01 IP (HAProxy + Keepalived MASTER)
+HAPROXY_NODE_01_IP='10.10.10.31'
+# haproxy-node-02 IP (HAProxy + Keepalived BACKUP)
+HAPROXY_NODE_02_IP='10.10.10.32'
+# Application virtual IP (VIP), same subnet as both HAProxy servers
+VIP='10.10.10.100'
+# VIP subnet prefix length
+VIP_PREFIX='24'
+# Network interface of the VIP (same name on both HAProxy servers)
+VIP_INTERFACE='eth0'
+
+# ---- SSH access from this administration server to all seven servers
+# SSH username (root, or a user with passwordless sudo)
+SSH_USER='root'
+# SSH password (used only to install the SSH key)
+SSH_PASSWORD=''
+# SSH port
+SSH_PORT='22'
+# SSH private key on this server (created when missing)
+SSH_IDENTITY='/root/.ssh/id_ed25519'
+# Remove SSH_PASSWORD from this file once key login works (yes/no)
+SSH_CLEAR_PASSWORD='yes'
+
+# ---- Software sources - path on THIS server = copy and install from there, empty = download from the internet
+# PostgreSQL major version
+PG_VERSION='17'
+# PostgreSQL: directory with the PGDG RPMs (server, libs, client), source code or binaries - directory or .tar archive (empty = PGDG repository)
+PG_SOURCE=''
+# Patroni version
+PATRONI_VERSION='4.1.5'
+# Patroni: directory with the patroni-<version> wheel and all dependency wheels (empty = PyPI)
+PATRONI_SOURCE=''
+# etcd version
+ETCD_VERSION='3.6.16'
+# etcd: release archive etcd-v<version>-linux-amd64.tar.gz, SHA256SUMS next to it is used (empty = GitHub)
+ETCD_SOURCE=''
+# HAProxy: haproxy RPM file or directory with it (add socat for offline) (empty = dnf repositories)
+HAPROXY_SOURCE=''
+# Keepalived: keepalived RPM file or directory with it (empty = dnf repositories)
+KEEPALIVED_SOURCE=''
+
+# ---- Storage on the servers
+# PostgreSQL data directory (empty = /data/postgresql/<version>/data)
+PG_DATA_DIR=''
+# PostgreSQL WAL directory (empty = /data/postgresql/<version>/wal)
+PG_WAL_DIR=''
+# etcd data directory
+ETCD_DATA_DIR='/var/lib/etcd'
+
+# ---- Database and cluster credentials (empty = generated)
+# PostgreSQL superuser (postgres) password
+PG_SUPERUSER_PASSWORD=''
+# Replication username
+PG_REPLICATION_USER='replicator'
+# Replication password
+PG_REPLICATION_PASSWORD=''
+# Patroni REST API username
+PATRONI_RESTAPI_USER='patroni'
+# Patroni REST API password
+PATRONI_RESTAPI_PASSWORD=''
+# VRRP authentication password (1-8 letters/digits)
+KEEPALIVED_AUTH_PASS=''
+# etcd initial cluster token
+ETCD_CLUSTER_TOKEN=''
+
+# ---- TLS
+# Enable PostgreSQL SSL/TLS (yes/no)
+PG_SSL_ENABLED='no'
+# Enable etcd TLS with mutual certificate authentication (yes/no)
+ETCD_TLS_ENABLED='no'
+# Directory with ca.crt server.crt server.key etcd.crt etcd.key etcd-client.crt etcd-client.key (empty = deploy.sh creates an internal CA)
+TLS_SOURCE_DIR=''
+
+# ---- Advanced settings
+# Any other variable of server-scripts/configuration/cluster.env.example may be added below
+# (e.g. PG_PORT, HAPROXY_WRITE_PORT, PATRONI_TTL, KEEPALIVED_ROUTER_ID); defaults apply otherwise.

@@ -1,9 +1,22 @@
 # Generated cluster config: contains real passwords, tokens and TLS private keys
 **/.generated/
 
-# Real environment files (keep *.env.example templates)
-postgres-ha/production/configuration/*.env
-postgres-ha/production/configuration/generated/
+# prod_scripts: real deployment configuration, generated role files/certificates, run logs
+prod_scripts/pgha.conf
+prod_scripts/pgha.conf.*
+!prod_scripts/pgha.conf.example
+prod_scripts/generated/
+prod_scripts/logs/
+prod_scripts/simulation/last-run.log
+
+# Real environment files of the server scripts (keep *.env.example templates)
+prod_scripts/server-scripts/configuration/*.env
+prod_scripts/server-scripts/configuration/generated/
+
+# Kept locally only - not part of the GitHub repository
+postgres-ha/
+.vscode/
+Design Document - PostgreSQL HA Setup.docx
 
 # Office lock files
 ~$*

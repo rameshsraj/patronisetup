@@ -1,0 +1,11 @@
+2026-11-27 06:01:19 [INFO ] ===== deploy.sh started on pgha-admin - log directory /root/patronisetup/prod_scripts/logs/deploy-20261127-060119
+2026-11-27 06:01:19 [STEP ] ---- Configuration ----
+2026-11-27 06:01:19 [OK   ] Loaded /root/source-validation/cfg/deploy-recheck.conf
+2026-11-27 06:01:19 [STEP ] ---- Software sources ----
+2026-11-27 06:01:19 [INFO ] PostgreSQL 17    download    : PGDG repository (download.postgresql.org)
+2026-11-27 06:01:19 [OK   ] Patroni 4.1.5    local copy  : /root/media/patroni-wheels (content verified)
+2026-11-27 06:01:19 [ERROR] ETCD_SOURCE: /root/source-validation/etcd-later-removed/etcd-v3.6.16-linux-amd64.tar.gz does not exist on this server - enter an existing path, or leave it empty to download from the internet
+2026-11-27 06:01:19 [INFO ] HAProxy          download    : dnf repositories of the servers
+2026-11-27 06:01:19 [INFO ] Keepalived       download    : dnf repositories of the servers
+2026-11-27 06:01:19 [ERROR] Correct the software source(s) above with configure.sh - nothing was changed on any server
+2026-11-27 06:01:19 [ERROR] ===== deploy.sh FAILED (exit code 2, phase: configuration) - logs: /root/patronisetup/prod_scripts/logs/deploy-20261127-060119

@@ -1,0 +1,17 @@
+2026-11-27 06:09:52 [INFO ] ===== check-haproxy started on haproxy-node-01 (log: /var/log/pgha/check-haproxy.log)
+2026-11-27 06:09:52 [INFO ] Operating system: Rocky Linux 9.9 (Blue Onyx) (x86_64)
+2026-11-27 06:09:52 [INFO ] Configuration: /opt/pgha/configuration/haproxy-node-01.env (role: haproxy-node-01)
+2026-11-27 06:09:52 [OK   ] haproxy.service is active
+2026-11-27 06:09:52 [OK   ] Configuration is valid
+2026-11-27 06:09:52 [OK   ] Listening on write port 5000
+2026-11-27 06:09:52 [OK   ] Listening on read port 5001
+2026-11-27 06:09:52 [STEP ] ---- Backend status (proxy server status) ----
+postgres_write pg-node-01 UP
+postgres_write pg-node-02 DOWN
+postgres_read pg-node-01 DOWN
+postgres_read pg-node-02 UP
+2026-11-27 06:09:52 [INFO ] Write traffic -> pg-node-01
+2026-11-27 06:09:52 [INFO ] Read traffic  -> pg-node-02
+2026-11-27 06:09:52 [OK   ] Exactly one PostgreSQL server UP for writes
+2026-11-27 06:09:52 [OK   ] All validation checks passed
+2026-11-27 06:09:52 [OK   ] ===== check-haproxy completed successfully

@@ -1,0 +1,10 @@
+2026-11-27 06:08:50 [INFO ] ===== check-vip started on haproxy-node-02 (log: /var/log/pgha/check-vip.log)
+2026-11-27 06:08:50 [INFO ] Operating system: Rocky Linux 9.9 (Blue Onyx) (x86_64)
+2026-11-27 06:08:50 [INFO ] Configuration: /opt/pgha/configuration/keepalived-backup.env (role: keepalived-backup)
+2026-11-27 06:08:50 [INFO ] Keepalived role: keepalived-backup   VRRP state: Entering BACKUP STATE
+2026-11-27 06:08:50 [INFO ] VIP 172.30.80.100/24 on this server: no   local HAProxy healthy: yes
+2026-11-27 06:08:50 [OK   ] keepalived.service is active
+2026-11-27 06:08:50 [OK   ] No VIP on this server unless its HAProxy is healthy (VIP: no, HAProxy healthy: yes)
+2026-11-27 06:08:50 [OK   ] VIP 172.30.80.100 accepts connections on port 5000
+2026-11-27 06:08:50 [OK   ] All validation checks passed
+2026-11-27 06:08:50 [OK   ] ===== check-vip completed successfully

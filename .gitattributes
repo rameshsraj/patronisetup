@@ -1,0 +1,10 @@
+# Scripts and configuration files must keep LF line endings (they run on Linux)
+*.sh          text eol=lf
+*.env         text eol=lf
+*.example     text eol=lf
+*.yml         text eol=lf
+*.yaml        text eol=lf
+*.cfg         text eol=lf
+*.conf        text eol=lf
+*.md          text eol=lf
+*Dockerfile   text eol=lf

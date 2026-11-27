@@ -1,0 +1,101 @@
+2026-11-27 06:01:50 [INFO ] ===== deploy.sh started on pgha-admin - log directory /root/patronisetup/prod_scripts/logs/deploy-20261127-060150
+2026-11-27 06:01:50 [STEP ] ---- Configuration ----
+2026-11-27 06:01:50 [OK   ] Loaded /root/patronisetup/prod_scripts/pgha.conf
+2026-11-27 06:01:50 [STEP ] ---- Software sources ----
+2026-11-27 06:01:50 [INFO ] PostgreSQL 17    download    : PGDG repository (download.postgresql.org)
+2026-11-27 06:01:50 [OK   ] Patroni 4.1.5    local copy  : /root/media/patroni-wheels (content verified)
+2026-11-27 06:01:51 [OK   ] etcd 3.6.16      local copy  : /root/media/etcd/etcd-v3.6.16-linux-amd64.tar.gz (content verified)
+2026-11-27 06:01:51 [INFO ] HAProxy          download    : dnf repositories of the servers
+2026-11-27 06:01:51 [INFO ] Keepalived       download    : dnf repositories of the servers
+2026-11-27 06:01:51 [STEP ] ---- Generating the configuration file of every server role ----
+2026-11-27 06:01:51 [OK   ] Role configuration files written to /root/patronisetup/prod_scripts/generated/config
+2026-11-27 06:01:51 [INFO ] Reusing the internal certificate authority in /root/patronisetup/prod_scripts/generated/tls (delete the directory to recreate it)
+2026-11-27 06:01:51 [OK   ] Internal CA and certificates ready in /root/patronisetup/prod_scripts/generated/tls
+2026-11-27 06:01:51 [STEP ] ---- SSH connectivity (pgadmin, port 22, key /root/.ssh/id_ed25519) ----
+2026-11-27 06:01:51 [OK   ] [etcd-node-01] 172.30.80.11:22 reachable
+2026-11-27 06:01:51 [OK   ] [etcd-node-02] 172.30.80.12:22 reachable
+2026-11-27 06:01:51 [OK   ] [etcd-node-03] 172.30.80.13:22 reachable
+2026-11-27 06:01:51 [OK   ] [pg-node-01] 172.30.80.21:22 reachable
+2026-11-27 06:01:51 [OK   ] [pg-node-02] 172.30.80.22:22 reachable
+2026-11-27 06:01:51 [OK   ] [haproxy-node-01] 172.30.80.31:22 reachable
+2026-11-27 06:01:51 [OK   ] [haproxy-node-02] 172.30.80.32:22 reachable
+2026-11-27 06:01:52 [INFO ] Key login does not work yet on: etcd-node-01 etcd-node-02 etcd-node-03 pg-node-01 pg-node-02 haproxy-node-01 haproxy-node-02
+2026-11-27 06:01:52 [INFO ] Installing the SSH key with the configured password (server-scripts/configuration/setup-passwordless-ssh.sh)
+2026-11-27 06:01:52 [INFO ] Loaded server IPs from /root/patronisetup/prod_scripts/pgha.conf
+2026-11-27 06:01:52 [INFO ] Using existing SSH key: /root/.ssh/id_ed25519
+2026-11-27 06:01:52 [STEP ] ---- Checking 7 servers from pgha-admin (SSH port 22) ----
+2026-11-27 06:01:52 [INFO ] Password login method: askpass
+2026-11-27 06:01:52 [OK   ] [etcd-node-01] public key installed for pgadmin@172.30.80.11
+2026-11-27 06:01:52 [OK   ] [etcd-node-01] pgadmin@172.30.80.11 passwordless: hostname=etcd-node-01 root-access=sudo
+2026-11-27 06:01:53 [OK   ] [etcd-node-02] public key installed for pgadmin@172.30.80.12
+2026-11-27 06:01:53 [OK   ] [etcd-node-02] pgadmin@172.30.80.12 passwordless: hostname=etcd-node-02 root-access=sudo
+2026-11-27 06:01:54 [OK   ] [etcd-node-03] public key installed for pgadmin@172.30.80.13
+2026-11-27 06:01:54 [OK   ] [etcd-node-03] pgadmin@172.30.80.13 passwordless: hostname=etcd-node-03 root-access=sudo
+2026-11-27 06:01:54 [OK   ] [pg-node-01] public key installed for pgadmin@172.30.80.21
+2026-11-27 06:01:55 [OK   ] [pg-node-01] pgadmin@172.30.80.21 passwordless: hostname=pg-node-01 root-access=sudo
+2026-11-27 06:01:55 [OK   ] [pg-node-02] public key installed for pgadmin@172.30.80.22
+2026-11-27 06:01:56 [OK   ] [pg-node-02] pgadmin@172.30.80.22 passwordless: hostname=pg-node-02 root-access=sudo
+2026-11-27 06:01:56 [OK   ] [haproxy-node-01] public key installed for pgadmin@172.30.80.31
+2026-11-27 06:01:57 [OK   ] [haproxy-node-01] pgadmin@172.30.80.31 passwordless: hostname=haproxy-node-01 root-access=sudo
+2026-11-27 06:01:57 [OK   ] [haproxy-node-02] public key installed for pgadmin@172.30.80.32
+2026-11-27 06:01:57 [OK   ] [haproxy-node-02] pgadmin@172.30.80.32 passwordless: hostname=haproxy-node-02 root-access=sudo
+
+ROLE             IP              USER         STATUS              HOSTNAME             ROOT   OS
+etcd-node-01     172.30.80.11    pgadmin      OK (key installed)  etcd-node-01         sudo   Rocky Linux 9.9 (Blue Onyx)
+etcd-node-02     172.30.80.12    pgadmin      OK (key installed)  etcd-node-02         sudo   Rocky Linux 9.9 (Blue Onyx)
+etcd-node-03     172.30.80.13    pgadmin      OK (key installed)  etcd-node-03         sudo   Rocky Linux 9.9 (Blue Onyx)
+pg-node-01       172.30.80.21    pgadmin      OK (key installed)  pg-node-01           sudo   Rocky Linux 9.9 (Blue Onyx)
+pg-node-02       172.30.80.22    pgadmin      OK (key installed)  pg-node-02           sudo   Rocky Linux 9.9 (Blue Onyx)
+haproxy-node-01  172.30.80.31    pgadmin      OK (key installed)  haproxy-node-01      sudo   Rocky Linux 9.9 (Blue Onyx)
+haproxy-node-02  172.30.80.32    pgadmin      OK (key installed)  haproxy-node-02      sudo   Rocky Linux 9.9 (Blue Onyx)
+
+2026-11-27 06:01:57 [INFO ] Host keys seen for the first time were stored in ~/.ssh/known_hosts - verify them with: ssh-keygen -lF <ip>
+2026-11-27 06:01:57 [OK   ] Passwordless SSH works from pgha-admin to all 7 servers
+2026-11-27 06:01:59 [OK   ] Key-based SSH login works on all seven servers
+2026-11-27 06:02:00 [OK   ] Root access: passwordless sudo for pgadmin
+2026-11-27 06:02:00 [OK   ] SSH key login works everywhere - SSH_PASSWORD removed from /root/patronisetup/prod_scripts/pgha.conf (SSH_CLEAR_PASSWORD=yes)
+2026-11-27 06:02:00 [STEP ] ---- Pre-flight checks on the servers ----
+2026-11-27 06:02:00 [OK   ] [etcd-node-01] OS: Rocky Linux 9.9 (Blue Onyx)
+2026-11-27 06:02:00 [OK   ] [etcd-node-01] systemd running
+2026-11-27 06:02:00 [OK   ] [etcd-node-01] tar available
+2026-11-27 06:02:00 [INFO ] [etcd-node-01] hostname etcd-node-01, x86_64, 8 CPU, 7830 MB RAM
+2026-11-27 06:02:00 [OK   ] [etcd-node-01] CPU architecture matches etcd-v3.6.16-linux-amd64.tar.gz
+2026-11-27 06:02:01 [OK   ] [etcd-node-02] OS: Rocky Linux 9.9 (Blue Onyx)
+2026-11-27 06:02:01 [OK   ] [etcd-node-02] systemd running
+2026-11-27 06:02:01 [OK   ] [etcd-node-02] tar available
+2026-11-27 06:02:01 [INFO ] [etcd-node-02] hostname etcd-node-02, x86_64, 8 CPU, 7830 MB RAM
+2026-11-27 06:02:01 [OK   ] [etcd-node-02] CPU architecture matches etcd-v3.6.16-linux-amd64.tar.gz
+2026-11-27 06:02:01 [OK   ] [etcd-node-03] OS: Rocky Linux 9.9 (Blue Onyx)
+2026-11-27 06:02:01 [OK   ] [etcd-node-03] systemd running
+2026-11-27 06:02:01 [OK   ] [etcd-node-03] tar available
+2026-11-27 06:02:01 [INFO ] [etcd-node-03] hostname etcd-node-03, x86_64, 8 CPU, 7830 MB RAM
+2026-11-27 06:02:01 [OK   ] [etcd-node-03] CPU architecture matches etcd-v3.6.16-linux-amd64.tar.gz
+2026-11-27 06:02:01 [OK   ] [pg-node-01] OS: Rocky Linux 9.9 (Blue Onyx)
+2026-11-27 06:02:01 [OK   ] [pg-node-01] systemd running
+2026-11-27 06:02:01 [OK   ] [pg-node-01] tar available
+2026-11-27 06:02:01 [INFO ] [pg-node-01] hostname pg-node-01, x86_64, 8 CPU, 7830 MB RAM
+2026-11-27 06:02:02 [OK   ] [pg-node-01] internet: https://download.postgresql.org/pub/repos/yum/reporpms/
+2026-11-27 06:02:02 [OK   ] [pg-node-02] OS: Rocky Linux 9.9 (Blue Onyx)
+2026-11-27 06:02:02 [OK   ] [pg-node-02] systemd running
+2026-11-27 06:02:02 [OK   ] [pg-node-02] tar available
+2026-11-27 06:02:02 [INFO ] [pg-node-02] hostname pg-node-02, x86_64, 8 CPU, 7830 MB RAM
+2026-11-27 06:02:02 [OK   ] [pg-node-02] internet: https://download.postgresql.org/pub/repos/yum/reporpms/
+2026-11-27 06:02:17 [OK   ] [haproxy-node-01] OS: Rocky Linux 9.9 (Blue Onyx)
+2026-11-27 06:02:17 [OK   ] [haproxy-node-01] systemd running
+2026-11-27 06:02:17 [OK   ] [haproxy-node-01] tar available
+2026-11-27 06:02:17 [INFO ] [haproxy-node-01] hostname haproxy-node-01, x86_64, 8 CPU, 7830 MB RAM
+2026-11-27 06:02:17 [OK   ] [haproxy-node-01] 172.30.80.31 is configured on eth0
+2026-11-27 06:02:17 [OK   ] [haproxy-node-01] dnf: haproxy available
+2026-11-27 06:02:17 [OK   ] [haproxy-node-01] dnf: socat available
+2026-11-27 06:02:17 [OK   ] [haproxy-node-01] dnf: keepalived available
+2026-11-27 06:02:57 [OK   ] [haproxy-node-02] OS: Rocky Linux 9.9 (Blue Onyx)
+2026-11-27 06:02:57 [OK   ] [haproxy-node-02] systemd running
+2026-11-27 06:02:57 [OK   ] [haproxy-node-02] tar available
+2026-11-27 06:02:57 [INFO ] [haproxy-node-02] hostname haproxy-node-02, x86_64, 8 CPU, 7830 MB RAM
+2026-11-27 06:02:57 [OK   ] [haproxy-node-02] 172.30.80.32 is configured on eth0
+2026-11-27 06:02:57 [OK   ] [haproxy-node-02] dnf: haproxy available
+2026-11-27 06:02:57 [OK   ] [haproxy-node-02] dnf: socat available
+2026-11-27 06:02:57 [OK   ] [haproxy-node-02] dnf: keepalived available
+2026-11-27 06:02:57 [OK   ] Pre-flight checks passed on all seven servers
+2026-11-27 06:02:57 [OK   ] Validation complete (--validate-only): configuration, SSH and all servers are ready for deployment
+2026-11-27 06:02:57 [OK   ] ===== deploy.sh finished successfully - summary: /root/patronisetup/prod_scripts/logs/deploy-20261127-060150/summary.txt

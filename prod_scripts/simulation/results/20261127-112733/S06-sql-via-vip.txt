@@ -1,0 +1,4 @@
+CREATE TABLE
+INSERT 0 1
+write: 172.30.80.21/32 ssl=true
+read: 172.30.80.22/32 in_recovery=true rows=1

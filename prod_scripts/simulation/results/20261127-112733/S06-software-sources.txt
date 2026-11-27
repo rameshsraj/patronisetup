@@ -1,0 +1,9 @@
+etcd-node-01: Installing etcd from local archive /opt/pgha/media/etcd/etcd-v3.6.16-linux-amd64.tar.gz
+etcd-node-02: Installing etcd from local archive /opt/pgha/media/etcd/etcd-v3.6.16-linux-amd64.tar.gz
+etcd-node-03: Installing etcd from local archive /opt/pgha/media/etcd/etcd-v3.6.16-linux-amd64.tar.gz
+pg-node-01: Installing Patroni offline from /opt/pgha/media/patroni/patroni-wheels
+pg-node-01: Installation method: repository (PGDG download)
+pg-node-02: Installing Patroni offline from /opt/pgha/media/patroni/patroni-wheels
+pg-node-02: Installation method: repository (PGDG download)
+haproxy-node-01: haproxy.x86_64 2.8.14-3.el9_8.2 (repository @appstream)  keepalived.x86_64 2.2.8-6.el9 (repository @appstream)  socat.x86_64 1.7.4.1-10.el9_9 (repository @appstream)  
+haproxy-node-02: haproxy.x86_64 2.8.14-3.el9_8.2 (repository @appstream)  keepalived.x86_64 2.2.8-6.el9 (repository @appstream)  socat.x86_64 1.7.4.1-10.el9_9 (repository @appstream)  

@@ -1,0 +1,52 @@
+2026-11-27 06:00:50 [INFO ] Loaded existing configuration /root/patronisetup/prod_scripts/pgha.conf
+
+# Servers - the seven cluster servers and the application virtual IP
+CLUSTER_NAME=pgha-sim
+ETCD_NODE_01_IP=172.30.80.11
+ETCD_NODE_02_IP=172.30.80.12
+ETCD_NODE_03_IP=172.30.80.13
+PG_PRIMARY_HOSTNAME=pg-node-01
+PG_PRIMARY_IP=172.30.80.21
+PG_SECONDARY_HOSTNAME=pg-node-02
+PG_SECONDARY_IP=172.30.80.22
+HAPROXY_NODE_01_IP=172.30.80.31
+HAPROXY_NODE_02_IP=172.30.80.32
+VIP=172.30.80.100
+VIP_PREFIX=24
+VIP_INTERFACE=eth0
+
+# SSH access from this administration server to all seven servers
+SSH_USER=pgadmin
+SSH_PASSWORD=********
+SSH_PORT=22
+SSH_IDENTITY=/root/.ssh/id_ed25519
+SSH_CLEAR_PASSWORD=yes
+
+# Software sources - path on THIS server = copy and install from there, empty = download from the internet
+PG_VERSION=17
+PG_SOURCE=
+PATRONI_VERSION=4.1.5
+PATRONI_SOURCE=/root/media/patroni-wheels
+ETCD_VERSION=3.6.16
+ETCD_SOURCE=/root/media/etcd/etcd-v3.6.16-linux-amd64.tar.gz
+HAPROXY_SOURCE=
+KEEPALIVED_SOURCE=
+
+# Storage on the servers
+PG_DATA_DIR=/data/postgresql/17/data
+PG_WAL_DIR=/data/postgresql/17/wal
+ETCD_DATA_DIR=/data/etcd/data
+
+# Database and cluster credentials (empty = generated)
+PG_SUPERUSER_PASSWORD=********
+PG_REPLICATION_USER=replicator
+PG_REPLICATION_PASSWORD=********
+PATRONI_RESTAPI_USER=patroni
+PATRONI_RESTAPI_PASSWORD=********
+KEEPALIVED_AUTH_PASS=********
+ETCD_CLUSTER_TOKEN=pgha-etcd-8fNd5QG3xvWz
+
+# TLS
+PG_SSL_ENABLED=yes
+ETCD_TLS_ENABLED=yes
+TLS_SOURCE_DIR=

@@ -1,9 +1,0 @@
-# Generated configuration contains passwords - never commit it.
-production/configuration/generated/
-production/configuration/*.env
-
-# Docker test environment: generated config, test certificates
-docker/.generated/
-
-# Test reports and logs
-tests/reports/

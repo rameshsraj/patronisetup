@@ -1,0 +1,745 @@
+2026-11-27 06:09:05 [INFO ] ===== deploy.sh started on pgha-admin - log directory /root/patronisetup/prod_scripts/logs/deploy-20261127-060905
+2026-11-27 06:09:05 [STEP ] ---- Configuration ----
+2026-11-27 06:09:05 [OK   ] Loaded /root/patronisetup/prod_scripts/pgha.conf
+2026-11-27 06:09:05 [STEP ] ---- Software sources ----
+2026-11-27 06:09:05 [INFO ] PostgreSQL 17    download    : PGDG repository (download.postgresql.org)
+2026-11-27 06:09:05 [OK   ] Patroni 4.1.5    local copy  : /root/media/patroni-wheels (content verified)
+2026-11-27 06:09:06 [OK   ] etcd 3.6.16      local copy  : /root/media/etcd/etcd-v3.6.16-linux-amd64.tar.gz (content verified)
+2026-11-27 06:09:06 [INFO ] HAProxy          download    : dnf repositories of the servers
+2026-11-27 06:09:06 [INFO ] Keepalived       download    : dnf repositories of the servers
+2026-11-27 06:09:06 [STEP ] ---- Generating the configuration file of every server role ----
+2026-11-27 06:09:06 [OK   ] Role configuration files written to /root/patronisetup/prod_scripts/generated/config
+2026-11-27 06:09:06 [INFO ] Reusing the internal certificate authority in /root/patronisetup/prod_scripts/generated/tls (delete the directory to recreate it)
+2026-11-27 06:09:06 [OK   ] Internal CA and certificates ready in /root/patronisetup/prod_scripts/generated/tls
+2026-11-27 06:09:06 [STEP ] ---- SSH connectivity (pgadmin, port 22, key /root/.ssh/id_ed25519) ----
+2026-11-27 06:09:06 [OK   ] [etcd-node-01] 172.30.80.11:22 reachable
+2026-11-27 06:09:06 [OK   ] [etcd-node-02] 172.30.80.12:22 reachable
+2026-11-27 06:09:06 [OK   ] [etcd-node-03] 172.30.80.13:22 reachable
+2026-11-27 06:09:06 [OK   ] [pg-node-01] 172.30.80.21:22 reachable
+2026-11-27 06:09:06 [OK   ] [pg-node-02] 172.30.80.22:22 reachable
+2026-11-27 06:09:06 [OK   ] [haproxy-node-01] 172.30.80.31:22 reachable
+2026-11-27 06:09:06 [OK   ] [haproxy-node-02] 172.30.80.32:22 reachable
+2026-11-27 06:09:07 [OK   ] Key-based SSH login works on all seven servers
+2026-11-27 06:09:09 [OK   ] Root access: passwordless sudo for pgadmin
+2026-11-27 06:09:09 [STEP ] ---- Pre-flight checks on the servers ----
+2026-11-27 06:09:09 [OK   ] [etcd-node-01] OS: Rocky Linux 9.9 (Blue Onyx)
+2026-11-27 06:09:09 [OK   ] [etcd-node-01] systemd running
+2026-11-27 06:09:09 [OK   ] [etcd-node-01] tar available
+2026-11-27 06:09:09 [INFO ] [etcd-node-01] hostname etcd-node-01, x86_64, 8 CPU, 7830 MB RAM
+2026-11-27 06:09:09 [OK   ] [etcd-node-01] CPU architecture matches etcd-v3.6.16-linux-amd64.tar.gz
+2026-11-27 06:09:09 [OK   ] [etcd-node-02] OS: Rocky Linux 9.9 (Blue Onyx)
+2026-11-27 06:09:09 [OK   ] [etcd-node-02] systemd running
+2026-11-27 06:09:09 [OK   ] [etcd-node-02] tar available
+2026-11-27 06:09:09 [INFO ] [etcd-node-02] hostname etcd-node-02, x86_64, 8 CPU, 7830 MB RAM
+2026-11-27 06:09:09 [OK   ] [etcd-node-02] CPU architecture matches etcd-v3.6.16-linux-amd64.tar.gz
+2026-11-27 06:09:10 [OK   ] [etcd-node-03] OS: Rocky Linux 9.9 (Blue Onyx)
+2026-11-27 06:09:10 [OK   ] [etcd-node-03] systemd running
+2026-11-27 06:09:10 [OK   ] [etcd-node-03] tar available
+2026-11-27 06:09:10 [INFO ] [etcd-node-03] hostname etcd-node-03, x86_64, 8 CPU, 7830 MB RAM
+2026-11-27 06:09:10 [OK   ] [etcd-node-03] CPU architecture matches etcd-v3.6.16-linux-amd64.tar.gz
+2026-11-27 06:09:10 [OK   ] [pg-node-01] OS: Rocky Linux 9.9 (Blue Onyx)
+2026-11-27 06:09:10 [OK   ] [pg-node-01] systemd running
+2026-11-27 06:09:10 [OK   ] [pg-node-01] tar available
+2026-11-27 06:09:10 [INFO ] [pg-node-01] hostname pg-node-01, x86_64, 8 CPU, 7830 MB RAM
+2026-11-27 06:09:10 [OK   ] [pg-node-01] internet: https://download.postgresql.org/pub/repos/yum/reporpms/
+2026-11-27 06:09:11 [OK   ] [pg-node-02] OS: Rocky Linux 9.9 (Blue Onyx)
+2026-11-27 06:09:11 [OK   ] [pg-node-02] systemd running
+2026-11-27 06:09:11 [OK   ] [pg-node-02] tar available
+2026-11-27 06:09:11 [INFO ] [pg-node-02] hostname pg-node-02, x86_64, 8 CPU, 7830 MB RAM
+2026-11-27 06:09:11 [OK   ] [pg-node-02] internet: https://download.postgresql.org/pub/repos/yum/reporpms/
+2026-11-27 06:09:11 [OK   ] [haproxy-node-01] OS: Rocky Linux 9.9 (Blue Onyx)
+2026-11-27 06:09:11 [OK   ] [haproxy-node-01] systemd running
+2026-11-27 06:09:11 [OK   ] [haproxy-node-01] tar available
+2026-11-27 06:09:11 [INFO ] [haproxy-node-01] hostname haproxy-node-01, x86_64, 8 CPU, 7830 MB RAM
+2026-11-27 06:09:11 [OK   ] [haproxy-node-01] 172.30.80.31 is configured on eth0
+2026-11-27 06:09:11 [OK   ] [haproxy-node-01] dnf: haproxy available
+2026-11-27 06:09:11 [OK   ] [haproxy-node-01] dnf: socat available
+2026-11-27 06:09:11 [OK   ] [haproxy-node-01] dnf: keepalived available
+2026-11-27 06:09:11 [OK   ] [haproxy-node-02] OS: Rocky Linux 9.9 (Blue Onyx)
+2026-11-27 06:09:11 [OK   ] [haproxy-node-02] systemd running
+2026-11-27 06:09:11 [OK   ] [haproxy-node-02] tar available
+2026-11-27 06:09:11 [INFO ] [haproxy-node-02] hostname haproxy-node-02, x86_64, 8 CPU, 7830 MB RAM
+2026-11-27 06:09:11 [OK   ] [haproxy-node-02] 172.30.80.32 is configured on eth0
+2026-11-27 06:09:11 [OK   ] [haproxy-node-02] dnf: haproxy available
+2026-11-27 06:09:11 [OK   ] [haproxy-node-02] dnf: socat available
+2026-11-27 06:09:11 [OK   ] [haproxy-node-02] dnf: keepalived available
+2026-11-27 06:09:11 [OK   ] Pre-flight checks passed on all seven servers
+
+Deployment plan - cluster 'pgha-sim', VIP 172.30.80.100:
+  etcd-node-01     172.30.80.11     etcd-node-01
+  etcd-node-02     172.30.80.12     etcd-node-02
+  etcd-node-03     172.30.80.13     etcd-node-03
+  pg-node-01       172.30.80.21     postgres-primary
+  pg-node-02       172.30.80.22     postgres-secondary
+  haproxy-node-01  172.30.80.31     haproxy-node-01 keepalived-master
+  haproxy-node-02  172.30.80.32     haproxy-node-02 keepalived-backup
+
+2026-11-27 06:09:11 [INFO ] Confirmation: --yes
+2026-11-27 06:09:11 [STEP ] ---- Copying scripts, configuration, software and certificates ----
+2026-11-27 06:09:11 [INFO ] [etcd-node-01] copying server scripts for role(s): etcd-node-01
+2026-11-27 06:09:12 [INFO ] [etcd-node-01] copying etcd software from /root/media/etcd/etcd-v3.6.16-linux-amd64.tar.gz
+2026-11-27 06:09:13 [OK   ] [etcd-node-01] files in place under /opt/pgha
+2026-11-27 06:09:13 [INFO ] [etcd-node-02] copying server scripts for role(s): etcd-node-02
+2026-11-27 06:09:13 [INFO ] [etcd-node-02] copying etcd software from /root/media/etcd/etcd-v3.6.16-linux-amd64.tar.gz
+2026-11-27 06:09:14 [OK   ] [etcd-node-02] files in place under /opt/pgha
+2026-11-27 06:09:14 [INFO ] [etcd-node-03] copying server scripts for role(s): etcd-node-03
+2026-11-27 06:09:15 [INFO ] [etcd-node-03] copying etcd software from /root/media/etcd/etcd-v3.6.16-linux-amd64.tar.gz
+2026-11-27 06:09:16 [OK   ] [etcd-node-03] files in place under /opt/pgha
+2026-11-27 06:09:16 [INFO ] [pg-node-01] copying server scripts for role(s): postgres-primary
+2026-11-27 06:09:17 [INFO ] [pg-node-01] copying patroni software from /root/media/patroni-wheels
+2026-11-27 06:09:19 [OK   ] [pg-node-01] files in place under /opt/pgha
+2026-11-27 06:09:19 [INFO ] [pg-node-02] copying server scripts for role(s): postgres-secondary
+2026-11-27 06:09:20 [INFO ] [pg-node-02] copying patroni software from /root/media/patroni-wheels
+2026-11-27 06:09:22 [OK   ] [pg-node-02] files in place under /opt/pgha
+2026-11-27 06:09:22 [INFO ] [haproxy-node-01] copying server scripts for role(s): haproxy-node-01 keepalived-master
+2026-11-27 06:09:23 [OK   ] [haproxy-node-01] files in place under /opt/pgha
+2026-11-27 06:09:23 [INFO ] [haproxy-node-02] copying server scripts for role(s): haproxy-node-02 keepalived-backup
+2026-11-27 06:09:24 [OK   ] [haproxy-node-02] files in place under /opt/pgha
+2026-11-27 06:09:24 [STEP ] ---- Step 1: [etcd-node-01 172.30.80.11] etcd-node-01/setup-etcd-node-01.sh  ----
+2026-11-27 06:09:24 [INFO ] ===== setup-etcd-node-01 started on etcd-node-01 (log: /var/log/pgha/setup-etcd-node-01.log)
+2026-11-27 06:09:24 [INFO ] Operating system: Rocky Linux 9.9 (Blue Onyx) (x86_64)
+2026-11-27 06:09:24 [INFO ] Configuration: /opt/pgha/configuration/etcd-node-01.env (role: etcd-node-01)
+2026-11-27 06:09:24 [OK   ] Server identity confirmed: etcd-node-01 owns 172.30.80.11
+2026-11-27 06:09:24 [STEP ] ---- 1/4 Install etcd ----
+2026-11-27 06:09:24 [OK   ] etcd 3.6.16 is already installed in /usr/local/bin - nothing to install
+2026-11-27 06:09:24 [INFO ] OS user 'etcd' already exists
+etcdctl version: 3.6.16
+2026-11-27 06:09:24 [STEP ] ---- 2/4 Configure etcd member etcd-node-01 ----
+2026-11-27 06:09:24 [WARN ] Existing etcd member data found in /data/etcd/data - preserved. etcd ignores the initial-cluster settings for an existing member.
+2026-11-27 06:09:24 [INFO ] Unchanged: /etc/etcd/etcd.conf.yml
+2026-11-27 06:09:24 [INFO ] Unchanged: /etc/systemd/system/etcd.service
+2026-11-27 06:09:24 [INFO ] firewalld is not running - no firewall changes made (ensure ports 2379/tcp 2380/tcp are allowed)
+2026-11-27 06:09:24 [STEP ] ---- 3/4 Start etcd ----
+2026-11-27 06:09:24 [INFO ] etcd is already running
+2026-11-27 06:09:24 [INFO ] Waiting up to 60s for: etcd member etcd-node-01 is healthy
+2026-11-27 06:09:24 [OK   ] etcd member etcd-node-01 is healthy (after ~0s)
+2026-11-27 06:09:24 [STEP ] ---- 4/4 Validate etcd ----
+2026-11-27 06:09:24 [OK   ] etcd service is active (3.6.16)
+73421ea3481898fa, started, etcd-node-02, https://172.30.80.12:2380, https://172.30.80.12:2379, false
+bbc0b67808c4aaa1, started, etcd-node-03, https://172.30.80.13:2380, https://172.30.80.13:2379, false
+cd6634ccc9b9feba, started, etcd-node-01, https://172.30.80.11:2380, https://172.30.80.11:2379, false
+2026-11-27 06:09:24 [OK   ] This member (etcd-node-01, 172.30.80.11) is registered and started
+2026-11-27 06:09:24 [OK   ] Healthy: https://172.30.80.11:2379
+2026-11-27 06:09:24 [OK   ] Healthy: https://172.30.80.12:2379
+2026-11-27 06:09:24 [OK   ] Healthy: https://172.30.80.13:2379
+2026-11-27 06:09:24 [OK   ] Quorum available: 3 of 3 members healthy (quorum = 2)
++---------------------------+------------------+---------+-----------------+---------+--------+-----------------------+--------+-----------+------------+-----------+------------+--------------------+--------+--------------------------+-------------------+
+|         ENDPOINT          |        ID        | VERSION | STORAGE VERSION | DB SIZE | IN USE | PERCENTAGE NOT IN USE | QUOTA  | IS LEADER | IS LEARNER | RAFT TERM | RAFT INDEX | RAFT APPLIED INDEX | ERRORS | DOWNGRADE TARGET VERSION | DOWNGRADE ENABLED |
++---------------------------+------------------+---------+-----------------+---------+--------+-----------------------+--------+-----------+------------+-----------+------------+--------------------+--------+--------------------------+-------------------+
+| https://172.30.80.11:2379 | cd6634ccc9b9feba |  3.6.16 |           3.6.0 |   41 kB |  41 kB |                    0% | 2.1 GB |      true |      false |         2 |         83 |                 83 |        |                          |             false |
+| https://172.30.80.12:2379 | 73421ea3481898fa |  3.6.16 |           3.6.0 |   41 kB |  41 kB |                    0% | 2.1 GB |     false |      false |         2 |         83 |                 83 |        |                          |             false |
+| https://172.30.80.13:2379 | bbc0b67808c4aaa1 |  3.6.16 |           3.6.0 |   41 kB |  41 kB |                    0% | 2.1 GB |     false |      false |         2 |         83 |                 83 |        |                          |             false |
++---------------------------+------------------+---------+-----------------+---------+--------+-----------------------+--------+-----------+------------+-----------+------------+--------------------+--------+--------------------------+-------------------+
+2026-11-27 06:09:25 [OK   ] Raft leader: https://172.30.80.11:2379
+2026-11-27 06:09:25 [OK   ] Test key replicated to https://172.30.80.11:2379
+2026-11-27 06:09:25 [OK   ] Test key replicated to https://172.30.80.12:2379
+2026-11-27 06:09:25 [OK   ] Test key replicated to https://172.30.80.13:2379
+2026-11-27 06:09:25 [OK   ] Data directory contains persistent WAL and snapshot data (/data/etcd/data/member)
+2026-11-27 06:09:25 [OK   ] etcd member etcd-node-01 validated
+2026-11-27 06:09:25 [OK   ] etcd-node-01 setup complete
+2026-11-27 06:09:25 [OK   ] ===== setup-etcd-node-01 completed successfully
+2026-11-27 06:09:25 [STEP ] ---- Step 2: [etcd-node-02 172.30.80.12] etcd-node-02/setup-etcd-node-02.sh  ----
+2026-11-27 06:09:25 [INFO ] ===== setup-etcd-node-02 started on etcd-node-02 (log: /var/log/pgha/setup-etcd-node-02.log)
+2026-11-27 06:09:25 [INFO ] Operating system: Rocky Linux 9.9 (Blue Onyx) (x86_64)
+2026-11-27 06:09:25 [INFO ] Configuration: /opt/pgha/configuration/etcd-node-02.env (role: etcd-node-02)
+2026-11-27 06:09:25 [OK   ] Server identity confirmed: etcd-node-02 owns 172.30.80.12
+2026-11-27 06:09:25 [STEP ] ---- 1/4 Install etcd ----
+2026-11-27 06:09:25 [OK   ] etcd 3.6.16 is already installed in /usr/local/bin - nothing to install
+2026-11-27 06:09:25 [INFO ] OS user 'etcd' already exists
+etcdctl version: 3.6.16
+2026-11-27 06:09:25 [STEP ] ---- 2/4 Configure etcd member etcd-node-02 ----
+2026-11-27 06:09:25 [WARN ] Existing etcd member data found in /data/etcd/data - preserved. etcd ignores the initial-cluster settings for an existing member.
+2026-11-27 06:09:25 [INFO ] Unchanged: /etc/etcd/etcd.conf.yml
+2026-11-27 06:09:25 [INFO ] Unchanged: /etc/systemd/system/etcd.service
+2026-11-27 06:09:25 [INFO ] firewalld is not running - no firewall changes made (ensure ports 2379/tcp 2380/tcp are allowed)
+2026-11-27 06:09:25 [STEP ] ---- 3/4 Start etcd ----
+2026-11-27 06:09:26 [INFO ] etcd is already running
+2026-11-27 06:09:26 [INFO ] Waiting up to 60s for: etcd member etcd-node-02 is healthy
+2026-11-27 06:09:26 [OK   ] etcd member etcd-node-02 is healthy (after ~0s)
+2026-11-27 06:09:26 [STEP ] ---- 4/4 Validate etcd ----
+2026-11-27 06:09:26 [OK   ] etcd service is active (3.6.16)
+73421ea3481898fa, started, etcd-node-02, https://172.30.80.12:2380, https://172.30.80.12:2379, false
+bbc0b67808c4aaa1, started, etcd-node-03, https://172.30.80.13:2380, https://172.30.80.13:2379, false
+cd6634ccc9b9feba, started, etcd-node-01, https://172.30.80.11:2380, https://172.30.80.11:2379, false
+2026-11-27 06:09:26 [OK   ] This member (etcd-node-02, 172.30.80.12) is registered and started
+2026-11-27 06:09:26 [OK   ] Healthy: https://172.30.80.11:2379
+2026-11-27 06:09:26 [OK   ] Healthy: https://172.30.80.12:2379
+2026-11-27 06:09:26 [OK   ] Healthy: https://172.30.80.13:2379
+2026-11-27 06:09:26 [OK   ] Quorum available: 3 of 3 members healthy (quorum = 2)
++---------------------------+------------------+---------+-----------------+---------+--------+-----------------------+--------+-----------+------------+-----------+------------+--------------------+--------+--------------------------+-------------------+
+|         ENDPOINT          |        ID        | VERSION | STORAGE VERSION | DB SIZE | IN USE | PERCENTAGE NOT IN USE | QUOTA  | IS LEADER | IS LEARNER | RAFT TERM | RAFT INDEX | RAFT APPLIED INDEX | ERRORS | DOWNGRADE TARGET VERSION | DOWNGRADE ENABLED |
++---------------------------+------------------+---------+-----------------+---------+--------+-----------------------+--------+-----------+------------+-----------+------------+--------------------+--------+--------------------------+-------------------+
+| https://172.30.80.11:2379 | cd6634ccc9b9feba |  3.6.16 |           3.6.0 |   41 kB |  41 kB |                    0% | 2.1 GB |      true |      false |         2 |         92 |                 92 |        |                          |             false |
+| https://172.30.80.12:2379 | 73421ea3481898fa |  3.6.16 |           3.6.0 |   41 kB |  41 kB |                    0% | 2.1 GB |     false |      false |         2 |         92 |                 92 |        |                          |             false |
+| https://172.30.80.13:2379 | bbc0b67808c4aaa1 |  3.6.16 |           3.6.0 |   41 kB |  41 kB |                    0% | 2.1 GB |     false |      false |         2 |         92 |                 92 |        |                          |             false |
++---------------------------+------------------+---------+-----------------+---------+--------+-----------------------+--------+-----------+------------+-----------+------------+--------------------+--------+--------------------------+-------------------+
+2026-11-27 06:09:26 [OK   ] Raft leader: https://172.30.80.11:2379
+2026-11-27 06:09:26 [OK   ] Test key replicated to https://172.30.80.11:2379
+2026-11-27 06:09:26 [OK   ] Test key replicated to https://172.30.80.12:2379
+2026-11-27 06:09:26 [OK   ] Test key replicated to https://172.30.80.13:2379
+2026-11-27 06:09:27 [OK   ] Data directory contains persistent WAL and snapshot data (/data/etcd/data/member)
+2026-11-27 06:09:27 [OK   ] etcd member etcd-node-02 validated
+2026-11-27 06:09:27 [OK   ] etcd-node-02 setup complete
+2026-11-27 06:09:27 [OK   ] ===== setup-etcd-node-02 completed successfully
+2026-11-27 06:09:27 [STEP ] ---- Step 3: [etcd-node-03 172.30.80.13] etcd-node-03/setup-etcd-node-03.sh  ----
+2026-11-27 06:09:27 [INFO ] ===== setup-etcd-node-03 started on etcd-node-03 (log: /var/log/pgha/setup-etcd-node-03.log)
+2026-11-27 06:09:27 [INFO ] Operating system: Rocky Linux 9.9 (Blue Onyx) (x86_64)
+2026-11-27 06:09:27 [INFO ] Configuration: /opt/pgha/configuration/etcd-node-03.env (role: etcd-node-03)
+2026-11-27 06:09:27 [OK   ] Server identity confirmed: etcd-node-03 owns 172.30.80.13
+2026-11-27 06:09:27 [STEP ] ---- 1/4 Install etcd ----
+2026-11-27 06:09:27 [OK   ] etcd 3.6.16 is already installed in /usr/local/bin - nothing to install
+2026-11-27 06:09:27 [INFO ] OS user 'etcd' already exists
+etcdctl version: 3.6.16
+2026-11-27 06:09:27 [STEP ] ---- 2/4 Configure etcd member etcd-node-03 ----
+2026-11-27 06:09:27 [WARN ] Existing etcd member data found in /data/etcd/data - preserved. etcd ignores the initial-cluster settings for an existing member.
+2026-11-27 06:09:27 [INFO ] Unchanged: /etc/etcd/etcd.conf.yml
+2026-11-27 06:09:27 [INFO ] Unchanged: /etc/systemd/system/etcd.service
+2026-11-27 06:09:27 [INFO ] firewalld is not running - no firewall changes made (ensure ports 2379/tcp 2380/tcp are allowed)
+2026-11-27 06:09:27 [STEP ] ---- 3/4 Start etcd ----
+2026-11-27 06:09:27 [INFO ] etcd is already running
+2026-11-27 06:09:27 [INFO ] Waiting up to 60s for: etcd member etcd-node-03 is healthy
+2026-11-27 06:09:27 [OK   ] etcd member etcd-node-03 is healthy (after ~0s)
+2026-11-27 06:09:27 [STEP ] ---- 4/4 Validate etcd ----
+2026-11-27 06:09:28 [OK   ] etcd service is active (3.6.16)
+73421ea3481898fa, started, etcd-node-02, https://172.30.80.12:2380, https://172.30.80.12:2379, false
+bbc0b67808c4aaa1, started, etcd-node-03, https://172.30.80.13:2380, https://172.30.80.13:2379, false
+cd6634ccc9b9feba, started, etcd-node-01, https://172.30.80.11:2380, https://172.30.80.11:2379, false
+2026-11-27 06:09:28 [OK   ] This member (etcd-node-03, 172.30.80.13) is registered and started
+2026-11-27 06:09:28 [OK   ] Healthy: https://172.30.80.11:2379
+2026-11-27 06:09:28 [OK   ] Healthy: https://172.30.80.12:2379
+2026-11-27 06:09:28 [OK   ] Healthy: https://172.30.80.13:2379
+2026-11-27 06:09:28 [OK   ] Quorum available: 3 of 3 members healthy (quorum = 2)
++---------------------------+------------------+---------+-----------------+---------+--------+-----------------------+--------+-----------+------------+-----------+------------+--------------------+--------+--------------------------+-------------------+
+|         ENDPOINT          |        ID        | VERSION | STORAGE VERSION | DB SIZE | IN USE | PERCENTAGE NOT IN USE | QUOTA  | IS LEADER | IS LEARNER | RAFT TERM | RAFT INDEX | RAFT APPLIED INDEX | ERRORS | DOWNGRADE TARGET VERSION | DOWNGRADE ENABLED |
++---------------------------+------------------+---------+-----------------+---------+--------+-----------------------+--------+-----------+------------+-----------+------------+--------------------+--------+--------------------------+-------------------+
+| https://172.30.80.11:2379 | cd6634ccc9b9feba |  3.6.16 |           3.6.0 |   41 kB |  41 kB |                    0% | 2.1 GB |      true |      false |         2 |        101 |                101 |        |                          |             false |
+| https://172.30.80.12:2379 | 73421ea3481898fa |  3.6.16 |           3.6.0 |   41 kB |  41 kB |                    0% | 2.1 GB |     false |      false |         2 |        101 |                101 |        |                          |             false |
+| https://172.30.80.13:2379 | bbc0b67808c4aaa1 |  3.6.16 |           3.6.0 |   41 kB |  41 kB |                    0% | 2.1 GB |     false |      false |         2 |        101 |                101 |        |                          |             false |
++---------------------------+------------------+---------+-----------------+---------+--------+-----------------------+--------+-----------+------------+-----------+------------+--------------------+--------+--------------------------+-------------------+
+2026-11-27 06:09:28 [OK   ] Raft leader: https://172.30.80.11:2379
+2026-11-27 06:09:28 [OK   ] Test key replicated to https://172.30.80.11:2379
+2026-11-27 06:09:28 [OK   ] Test key replicated to https://172.30.80.12:2379
+2026-11-27 06:09:28 [OK   ] Test key replicated to https://172.30.80.13:2379
+2026-11-27 06:09:28 [OK   ] Data directory contains persistent WAL and snapshot data (/data/etcd/data/member)
+2026-11-27 06:09:28 [OK   ] etcd member etcd-node-03 validated
+2026-11-27 06:09:28 [OK   ] etcd-node-03 setup complete
+2026-11-27 06:09:28 [OK   ] ===== setup-etcd-node-03 completed successfully
+2026-11-27 06:09:28 [STEP ] ---- Step 4: [etcd-node-01 172.30.80.11] etcd-node-01/setup-etcd-node-01.sh  ----
+2026-11-27 06:09:29 [INFO ] ===== setup-etcd-node-01 started on etcd-node-01 (log: /var/log/pgha/setup-etcd-node-01.log)
+2026-11-27 06:09:29 [INFO ] Operating system: Rocky Linux 9.9 (Blue Onyx) (x86_64)
+2026-11-27 06:09:29 [INFO ] Configuration: /opt/pgha/configuration/etcd-node-01.env (role: etcd-node-01)
+2026-11-27 06:09:29 [OK   ] Server identity confirmed: etcd-node-01 owns 172.30.80.11
+2026-11-27 06:09:29 [STEP ] ---- 1/4 Install etcd ----
+2026-11-27 06:09:29 [OK   ] etcd 3.6.16 is already installed in /usr/local/bin - nothing to install
+2026-11-27 06:09:29 [INFO ] OS user 'etcd' already exists
+etcdctl version: 3.6.16
+2026-11-27 06:09:29 [STEP ] ---- 2/4 Configure etcd member etcd-node-01 ----
+2026-11-27 06:09:29 [WARN ] Existing etcd member data found in /data/etcd/data - preserved. etcd ignores the initial-cluster settings for an existing member.
+2026-11-27 06:09:29 [INFO ] Unchanged: /etc/etcd/etcd.conf.yml
+2026-11-27 06:09:29 [INFO ] Unchanged: /etc/systemd/system/etcd.service
+2026-11-27 06:09:29 [INFO ] firewalld is not running - no firewall changes made (ensure ports 2379/tcp 2380/tcp are allowed)
+2026-11-27 06:09:29 [STEP ] ---- 3/4 Start etcd ----
+2026-11-27 06:09:29 [INFO ] etcd is already running
+2026-11-27 06:09:29 [INFO ] Waiting up to 60s for: etcd member etcd-node-01 is healthy
+2026-11-27 06:09:29 [OK   ] etcd member etcd-node-01 is healthy (after ~0s)
+2026-11-27 06:09:29 [STEP ] ---- 4/4 Validate etcd ----
+2026-11-27 06:09:29 [OK   ] etcd service is active (3.6.16)
+73421ea3481898fa, started, etcd-node-02, https://172.30.80.12:2380, https://172.30.80.12:2379, false
+bbc0b67808c4aaa1, started, etcd-node-03, https://172.30.80.13:2380, https://172.30.80.13:2379, false
+cd6634ccc9b9feba, started, etcd-node-01, https://172.30.80.11:2380, https://172.30.80.11:2379, false
+2026-11-27 06:09:29 [OK   ] This member (etcd-node-01, 172.30.80.11) is registered and started
+2026-11-27 06:09:29 [OK   ] Healthy: https://172.30.80.11:2379
+2026-11-27 06:09:29 [OK   ] Healthy: https://172.30.80.12:2379
+2026-11-27 06:09:29 [OK   ] Healthy: https://172.30.80.13:2379
+2026-11-27 06:09:29 [OK   ] Quorum available: 3 of 3 members healthy (quorum = 2)
++---------------------------+------------------+---------+-----------------+---------+--------+-----------------------+--------+-----------+------------+-----------+------------+--------------------+--------+--------------------------+-------------------+
+|         ENDPOINT          |        ID        | VERSION | STORAGE VERSION | DB SIZE | IN USE | PERCENTAGE NOT IN USE | QUOTA  | IS LEADER | IS LEARNER | RAFT TERM | RAFT INDEX | RAFT APPLIED INDEX | ERRORS | DOWNGRADE TARGET VERSION | DOWNGRADE ENABLED |
++---------------------------+------------------+---------+-----------------+---------+--------+-----------------------+--------+-----------+------------+-----------+------------+--------------------+--------+--------------------------+-------------------+
+| https://172.30.80.11:2379 | cd6634ccc9b9feba |  3.6.16 |           3.6.0 |   41 kB |  41 kB |                    0% | 2.1 GB |      true |      false |         2 |        110 |                110 |        |                          |             false |
+| https://172.30.80.12:2379 | 73421ea3481898fa |  3.6.16 |           3.6.0 |   41 kB |  41 kB |                    0% | 2.1 GB |     false |      false |         2 |        110 |                110 |        |                          |             false |
+| https://172.30.80.13:2379 | bbc0b67808c4aaa1 |  3.6.16 |           3.6.0 |   41 kB |  41 kB |                    0% | 2.1 GB |     false |      false |         2 |        110 |                110 |        |                          |             false |
++---------------------------+------------------+---------+-----------------+---------+--------+-----------------------+--------+-----------+------------+-----------+------------+--------------------+--------+--------------------------+-------------------+
+2026-11-27 06:09:30 [OK   ] Raft leader: https://172.30.80.11:2379
+2026-11-27 06:09:30 [OK   ] Test key replicated to https://172.30.80.11:2379
+2026-11-27 06:09:30 [OK   ] Test key replicated to https://172.30.80.12:2379
+2026-11-27 06:09:30 [OK   ] Test key replicated to https://172.30.80.13:2379
+2026-11-27 06:09:30 [OK   ] Data directory contains persistent WAL and snapshot data (/data/etcd/data/member)
+2026-11-27 06:09:30 [OK   ] etcd member etcd-node-01 validated
+2026-11-27 06:09:30 [OK   ] etcd-node-01 setup complete
+2026-11-27 06:09:30 [OK   ] ===== setup-etcd-node-01 completed successfully
+2026-11-27 06:09:30 [STEP ] ---- Step 5: [pg-node-01 172.30.80.21] postgres-primary/setup-postgres-primary.sh --authorize-bootstrap ----
+2026-11-27 06:09:30 [INFO ] ===== setup-postgres-primary started on pg-node-01 (log: /var/log/pgha/setup-postgres-primary.log)
+2026-11-27 06:09:30 [INFO ] Operating system: Rocky Linux 9.9 (Blue Onyx) (x86_64)
+2026-11-27 06:09:31 [INFO ] Configuration: /opt/pgha/configuration/postgres-primary.env (role: postgres-primary)
+2026-11-27 06:09:31 [OK   ] Server identity confirmed: pg-node-01 (PostgreSQL primary) owns 172.30.80.21
+2026-11-27 06:09:31 [STEP ] ---- PostgreSQL installation settings ----
+2026-11-27 06:09:31 [INFO ]   PG_VERSION = 17
+2026-11-27 06:09:31 [INFO ]   PG_SOURCE_PATH = <empty>
+2026-11-27 06:09:31 [INFO ]   PG_INSTALL_PREFIX = /usr/pgsql-17
+2026-11-27 06:09:31 [INFO ]   PG_BIN_DIR = /usr/pgsql-17/bin
+2026-11-27 06:09:31 [INFO ]   PG_DATA_DIR = /data/postgresql/17/data
+2026-11-27 06:09:31 [INFO ]   PG_WAL_DIR = /data/postgresql/17/wal
+2026-11-27 06:09:31 [INFO ]   PG_PORT = 5432
+2026-11-27 06:09:31 [INFO ]   PG_OS_USER = postgres
+2026-11-27 06:09:31 [STEP ] ---- Pre-flight safety checks (nothing has been changed yet) ----
+2026-11-27 06:09:31 [OK   ] etcd: 3 of 3 members healthy (quorum available)
+2026-11-27 06:09:31 [OK   ] Cluster 'pgha-sim' exists in etcd (system id 7712728590468126280, leader: pg-node-01) - setting up this node as an EXISTING member, no bootstrap
+2026-11-27 06:09:31 [STEP ] ---- 1/6 Install PostgreSQL 17 ----
+2026-11-27 06:09:31 [INFO ] Checking for installed PostgreSQL software
+2026-11-27 06:09:31 [INFO ]   found: /usr/pgsql-17/bin/postgres (postgres (PostgreSQL) 17.12)
+2026-11-27 06:09:31 [INFO ]   found: /usr/pgsql-17/bin/postgres (postgres (PostgreSQL) 17.12)
+  installed package: postgresql17-17.12
+  installed package: postgresql17-contrib-17.12
+  installed package: postgresql17-libs-17.12
+  installed package: postgresql17-server-17.12
+2026-11-27 06:09:31 [OK   ] PostgreSQL 17.12 is already installed in /usr/pgsql-17/bin - software installation skipped
+2026-11-27 06:09:31 [OK   ] PostgreSQL binaries verified: postgres (PostgreSQL) 17.12 in /usr/pgsql-17/bin
+2026-11-27 06:09:31 [INFO ] OS user 'postgres' already exists
+2026-11-27 06:09:31 [WARN ] /data/postgresql/17/data already contains data - left untouched
+2026-11-27 06:09:31 [WARN ] /data/postgresql/17/wal already contains data - left untouched
+2026-11-27 06:09:31 [WARN ] /data/postgresql/17/data contains an existing PostgreSQL 17 database cluster (system id 7712728590468126280) - it will be preserved
+2026-11-27 06:09:31 [STEP ] ---- 2/6 Configure PostgreSQL ----
+2026-11-27 06:09:31 [WARN ] /data/postgresql/17/data already contains data - left untouched
+2026-11-27 06:09:31 [WARN ] /data/postgresql/17/wal already contains data - left untouched
+2026-11-27 06:09:31 [WARN ] /data/postgresql/17/data contains an existing PostgreSQL 17 database cluster (system id 7712728590468126280) - it will be preserved
+2026-11-27 06:09:32 [INFO ] Unchanged: /etc/patroni/postgresql.base.conf
+2026-11-27 06:09:32 [INFO ] Unchanged: /etc/patroni/pg_hba.conf
+2026-11-27 06:09:32 [INFO ] Unchanged: /etc/security/limits.d/90-pgha-postgres.conf
+2026-11-27 06:09:32 [INFO ] firewalld is not running - no firewall changes made (ensure ports 5432/tcp 8008/tcp are allowed)
+2026-11-27 06:09:32 [STEP ] ---- 3/6 Install Patroni 4.1.5 ----
+2026-11-27 06:09:32 [INFO ] Packages already installed: python3 python3-pip
+2026-11-27 06:09:33 [OK   ] Patroni 4.1.5 is already installed in /opt/patroni
+patroni 4.1.5
+2026-11-27 06:09:34 [OK   ] Patroni executables verified in /opt/patroni/bin
+2026-11-27 06:09:34 [INFO ] Unchanged: /etc/systemd/system/patroni.service
+2026-11-27 06:09:34 [INFO ] patroni.service is installed; it is enabled and started in the cluster member step
+2026-11-27 06:09:34 [STEP ] ---- 4/6 Configure Patroni member pg-node-01 ----
+2026-11-27 06:09:35 [INFO ] Port-in-use messages ignored: the ports belong to the running Patroni of this node
+2026-11-27 06:09:35 [OK   ] Patroni configuration validated (patroni --validate-config)
+2026-11-27 06:09:35 [INFO ] Unchanged: /etc/patroni/patroni.yml
+2026-11-27 06:09:35 [STEP ] ---- 5/6 Start the existing member pg-node-01 ----
+2026-11-27 06:09:35 [INFO ] --authorize-bootstrap ignored: the cluster already exists
+2026-11-27 06:09:35 [OK   ] Patroni is already running (service enabled)
+2026-11-27 06:09:35 [INFO ] Waiting up to 120s for: Patroni member is running
+2026-11-27 06:09:35 [OK   ] Patroni member is running (after ~0s)
+2026-11-27 06:09:35 [INFO ] Role: primary, state: running
+2026-11-27 06:09:35 [STEP ] ---- 6/6 Validate ----
+2026-11-27 06:09:35 [OK   ] Server identity confirmed: pg-node-01 owns 172.30.80.21
+2026-11-27 06:09:35 [INFO ] Waiting up to 60s for: the cluster has a leader
+2026-11-27 06:09:35 [OK   ] the cluster has a leader (after ~0s)
+2026-11-27 06:09:35 [INFO ] pg-node-01 is the current leader - validating it as PRIMARY
+2026-11-27 06:09:35 [INFO ] Waiting up to 60s for: Patroni reports pg-node-01 as primary
+2026-11-27 06:09:35 [OK   ] Patroni reports pg-node-01 as primary (after ~0s)
+2026-11-27 06:09:35 [STEP ] ---- Services ----
+2026-11-27 06:09:35 [OK   ] patroni.service is active
+2026-11-27 06:09:35 [OK   ] patroni.service is enabled at boot
+2026-11-27 06:09:35 [OK   ] PostgreSQL server is running (/data/postgresql/17/data)
+2026-11-27 06:09:35 [STEP ] ---- Primary role ----
+2026-11-27 06:09:35 [OK   ] Patroni REST API responds (http://172.30.80.21:8008/patroni)
+2026-11-27 06:09:35 [OK   ] Patroni reports this node as primary (GET /primary = 200)
+2026-11-27 06:09:36 [OK   ] etcd leader key = pg-node-01
+2026-11-27 06:09:36 [OK   ] etcd quorum available (3 of 3 healthy)
+2026-11-27 06:09:36 [STEP ] ---- Database connectivity ----
+2026-11-27 06:09:36 [OK   ] Local connection (Unix socket)
+2026-11-27 06:09:36 [OK   ] TCP connection as postgres with password (172.30.80.21:5432)
+2026-11-27 06:09:36 [OK   ] Database is writable (pg_is_in_recovery = false)
+2026-11-27 06:09:36 [OK   ] Write transaction succeeds
+2026-11-27 06:09:36 [STEP ] ---- Replication readiness ----
+2026-11-27 06:09:36 [OK   ] wal_level = replica
+2026-11-27 06:09:36 [OK   ] hot_standby = on
+2026-11-27 06:09:36 [OK   ] max_wal_senders >= 2
+2026-11-27 06:09:36 [OK   ] max_replication_slots >= 2
+2026-11-27 06:09:36 [OK   ] Replication user replicator has REPLICATION
+2026-11-27 06:09:36 [OK   ] pg_hba allows replication from pg-node-02 (172.30.80.22)
+2026-11-27 06:09:36 [OK   ] pg_hba allows applications from both HAProxy nodes
+2026-11-27 06:09:36 [OK   ] SSL is enabled
+2026-11-27 06:09:36 [STEP ] ---- Cluster overview ----
++ Cluster: pgha-sim (7712728590468126280) --------+----+-------------+-----+------------+-----+
+| Member     | Host         | Role    | State     | TL | Receive LSN | Lag | Replay LSN | Lag |
++------------+--------------+---------+-----------+----+-------------+-----+------------+-----+
+| pg-node-01 | 172.30.80.21 | Leader  | running   |  1 |             |     |            |     |
+| pg-node-02 | 172.30.80.22 | Replica | streaming |  1 |   0/30710E0 |   0 |  0/30710E0 |   0 |
++------------+--------------+---------+-----------+----+-------------+-----+------------+-----+
+2026-11-27 06:09:37 [OK   ] All validation checks passed
+2026-11-27 06:09:37 [OK   ] pg-node-01 setup complete. Next: setup-postgres-secondary.sh on pg-node-02
+2026-11-27 06:09:37 [OK   ] ===== setup-postgres-primary completed successfully
+2026-11-27 06:09:37 [STEP ] ---- Step 6: [pg-node-02 172.30.80.22] postgres-secondary/setup-postgres-secondary.sh --authorize-clone ----
+2026-11-27 06:09:37 [INFO ] ===== setup-postgres-secondary started on pg-node-02 (log: /var/log/pgha/setup-postgres-secondary.log)
+2026-11-27 06:09:37 [INFO ] Operating system: Rocky Linux 9.9 (Blue Onyx) (x86_64)
+2026-11-27 06:09:37 [INFO ] Configuration: /opt/pgha/configuration/postgres-secondary.env (role: postgres-secondary)
+2026-11-27 06:09:37 [OK   ] Server identity confirmed: pg-node-02 (PostgreSQL secondary) owns 172.30.80.22
+2026-11-27 06:09:37 [STEP ] ---- PostgreSQL installation settings ----
+2026-11-27 06:09:37 [INFO ]   PG_VERSION = 17
+2026-11-27 06:09:37 [INFO ]   PG_SOURCE_PATH = <empty>
+2026-11-27 06:09:37 [INFO ]   PG_INSTALL_PREFIX = /usr/pgsql-17
+2026-11-27 06:09:37 [INFO ]   PG_BIN_DIR = /usr/pgsql-17/bin
+2026-11-27 06:09:37 [INFO ]   PG_DATA_DIR = /data/postgresql/17/data
+2026-11-27 06:09:37 [INFO ]   PG_WAL_DIR = /data/postgresql/17/wal
+2026-11-27 06:09:37 [INFO ]   PG_PORT = 5432
+2026-11-27 06:09:37 [INFO ]   PG_OS_USER = postgres
+2026-11-27 06:09:37 [STEP ] ---- Pre-flight safety checks (nothing has been changed yet) ----
+2026-11-27 06:09:37 [OK   ] etcd: 3 of 3 members healthy (quorum available)
+2026-11-27 06:09:38 [OK   ] Cluster 'pgha-sim' exists in etcd (system id 7712728590468126280, leader: pg-node-01)
+2026-11-27 06:09:38 [INFO ] This node already has Patroni running or data - setting it up as an EXISTING member (never re-cloned)
+2026-11-27 06:09:38 [STEP ] ---- 1/6 Install PostgreSQL 17 ----
+2026-11-27 06:09:38 [INFO ] Checking for installed PostgreSQL software
+2026-11-27 06:09:38 [INFO ]   found: /usr/pgsql-17/bin/postgres (postgres (PostgreSQL) 17.12)
+2026-11-27 06:09:38 [INFO ]   found: /usr/pgsql-17/bin/postgres (postgres (PostgreSQL) 17.12)
+  installed package: postgresql17-17.12
+  installed package: postgresql17-contrib-17.12
+  installed package: postgresql17-libs-17.12
+  installed package: postgresql17-server-17.12
+2026-11-27 06:09:38 [OK   ] PostgreSQL 17.12 is already installed in /usr/pgsql-17/bin - software installation skipped
+2026-11-27 06:09:38 [OK   ] PostgreSQL binaries verified: postgres (PostgreSQL) 17.12 in /usr/pgsql-17/bin
+2026-11-27 06:09:38 [INFO ] OS user 'postgres' already exists
+2026-11-27 06:09:38 [WARN ] /data/postgresql/17/data already contains data - left untouched
+2026-11-27 06:09:38 [WARN ] /data/postgresql/17/wal already contains data - left untouched
+2026-11-27 06:09:38 [WARN ] /data/postgresql/17/data contains an existing PostgreSQL 17 database cluster (system id 7712728590468126280) - it will be preserved
+2026-11-27 06:09:38 [STEP ] ---- 2/6 Configure PostgreSQL ----
+2026-11-27 06:09:38 [WARN ] /data/postgresql/17/data already contains data - left untouched
+2026-11-27 06:09:38 [WARN ] /data/postgresql/17/wal already contains data - left untouched
+2026-11-27 06:09:38 [WARN ] /data/postgresql/17/data contains an existing PostgreSQL 17 database cluster (system id 7712728590468126280) - it will be preserved
+2026-11-27 06:09:38 [INFO ] Unchanged: /etc/patroni/postgresql.base.conf
+2026-11-27 06:09:38 [INFO ] Unchanged: /etc/patroni/pg_hba.conf
+2026-11-27 06:09:38 [INFO ] Unchanged: /etc/security/limits.d/90-pgha-postgres.conf
+2026-11-27 06:09:38 [INFO ] firewalld is not running - no firewall changes made (ensure ports 5432/tcp 8008/tcp are allowed)
+2026-11-27 06:09:38 [STEP ] ---- 3/6 Install Patroni 4.1.5 ----
+2026-11-27 06:09:38 [INFO ] Packages already installed: python3 python3-pip
+2026-11-27 06:09:39 [OK   ] Patroni 4.1.5 is already installed in /opt/patroni
+patroni 4.1.5
+2026-11-27 06:09:41 [OK   ] Patroni executables verified in /opt/patroni/bin
+2026-11-27 06:09:41 [INFO ] Unchanged: /etc/systemd/system/patroni.service
+2026-11-27 06:09:41 [INFO ] patroni.service is installed; it is enabled and started in the cluster member step
+2026-11-27 06:09:41 [STEP ] ---- 4/6 Configure Patroni member pg-node-02 ----
+2026-11-27 06:09:41 [INFO ] Port-in-use messages ignored: the ports belong to the running Patroni of this node
+2026-11-27 06:09:41 [OK   ] Patroni configuration validated (patroni --validate-config)
+2026-11-27 06:09:41 [INFO ] Unchanged: /etc/patroni/patroni.yml
+2026-11-27 06:09:41 [STEP ] ---- 5/6 Start the existing member pg-node-02 ----
+2026-11-27 06:09:41 [INFO ] --authorize-clone ignored: this node already has data
+2026-11-27 06:09:41 [OK   ] Patroni is already running (service enabled)
+2026-11-27 06:09:41 [INFO ] Waiting up to 120s for: Patroni member is running
+2026-11-27 06:09:42 [OK   ] Patroni member is running (after ~1s)
+2026-11-27 06:09:42 [INFO ] Role: replica, state: running
+2026-11-27 06:09:42 [STEP ] ---- 6/6 Validate ----
+2026-11-27 06:09:42 [OK   ] Server identity confirmed: pg-node-02 owns 172.30.80.22
+2026-11-27 06:09:42 [INFO ] Waiting up to 60s for: the cluster has a leader
+2026-11-27 06:09:42 [OK   ] the cluster has a leader (after ~0s)
+2026-11-27 06:09:42 [INFO ] pg-node-02 is a replica of the current leader pg-node-01 - validating it as REPLICA
+2026-11-27 06:09:42 [INFO ] Leader: pg-node-01 (172.30.80.21); this replica: pg-node-02; expected replication slot: pg_node_02
+2026-11-27 06:09:42 [INFO ] Waiting up to 120s for: pg-node-02 streams from pg-node-01
+2026-11-27 06:09:42 [OK   ] pg-node-02 streams from pg-node-01 (after ~0s)
+2026-11-27 06:09:42 [STEP ] ---- Replica role ----
+2026-11-27 06:09:42 [OK   ] patroni.service is active
+2026-11-27 06:09:42 [OK   ] patroni.service is enabled at boot
+2026-11-27 06:09:42 [OK   ] PostgreSQL server is running
+2026-11-27 06:09:42 [OK   ] Patroni reports this node as replica (GET /replica = 200)
+2026-11-27 06:09:42 [OK   ] PostgreSQL is in recovery (pg_is_in_recovery = true)
+2026-11-27 06:09:42 [STEP ] ---- WAL receiver and replay ----
+2026-11-27 06:09:42 [OK   ] WAL receiver status = streaming
+2026-11-27 06:09:42 [OK   ] WAL receiver connected to the leader (172.30.80.21)
+2026-11-27 06:09:42 [OK   ] WAL replay position is reported
+streaming|172.30.80.21|pg_node_02|0/3071108|0/3071108|0/3071108|2026-11-27 06:09:36.311171+00
+2026-11-27 06:09:42 [STEP ] ---- Leader side: sender, slot and lag ----
+2026-11-27 06:09:42 [OK   ] Leader lists pg-node-02 as a streaming standby (pg_stat_replication)
+2026-11-27 06:09:42 [OK   ] Replication slot 'pg_node_02' exists and is active on the leader
+2026-11-27 06:09:42 [INFO ] Replication lag (leader current WAL - replica replay): 0 bytes
+2026-11-27 06:09:42 [OK   ] Replication lag <= maximum_lag_on_failover (1048576 bytes)
+2026-11-27 06:09:42 [STEP ] ---- Data consistency (marker row written on the leader) ----
+NOTICE:  schema "pgha_check" already exists, skipping
+NOTICE:  relation "replication_marker" already exists, skipping
+2026-11-27 06:09:43 [OK   ] Marker row written on the leader
+2026-11-27 06:09:43 [OK   ] Marker row replicated to this standby
+2026-11-27 06:09:43 [STEP ] ---- Cluster overview ----
++ Cluster: pgha-sim (7712728590468126280) --------+----+-------------+-----+------------+-----+
+| Member     | Host         | Role    | State     | TL | Receive LSN | Lag | Replay LSN | Lag |
++------------+--------------+---------+-----------+----+-------------+-----+------------+-----+
+| pg-node-01 | 172.30.80.21 | Leader  | running   |  1 |             |     |            |     |
+| pg-node-02 | 172.30.80.22 | Replica | streaming |  1 |   0/3071200 |   0 |  0/3071200 |   0 |
++------------+--------------+---------+-----------+----+-------------+-----+------------+-----+
+2026-11-27 06:09:44 [OK   ] All validation checks passed
+2026-11-27 06:09:44 [OK   ] pg-node-02 setup complete
+2026-11-27 06:09:44 [OK   ] ===== setup-postgres-secondary completed successfully
+2026-11-27 06:09:44 [STEP ] ---- Step 7: [haproxy-node-01 172.30.80.31] haproxy-node-01/setup-haproxy-node-01.sh  ----
+2026-11-27 06:09:45 [INFO ] ===== setup-haproxy-node-01 started on haproxy-node-01 (log: /var/log/pgha/setup-haproxy-node-01.log)
+2026-11-27 06:09:45 [INFO ] Operating system: Rocky Linux 9.9 (Blue Onyx) (x86_64)
+2026-11-27 06:09:45 [INFO ] Configuration: /opt/pgha/configuration/haproxy-node-01.env (role: haproxy-node-01)
+2026-11-27 06:09:45 [OK   ] Server identity confirmed: haproxy-node-01 owns 172.30.80.31
+2026-11-27 06:09:45 [STEP ] ---- 1/4 Install HAProxy ----
+2026-11-27 06:09:45 [INFO ] Packages already installed: haproxy socat
+HAProxy version 2.8.14-c23fe91 2025/01/29 - https://haproxy.org/
+2026-11-27 06:09:45 [OK   ] HAProxy installed
+2026-11-27 06:09:45 [STEP ] ---- 2/4 Configure HAProxy ----
+Configuration file is valid
+2026-11-27 06:09:45 [OK   ] Generated configuration is valid (haproxy -c)
+2026-11-27 06:09:45 [INFO ] Unchanged: /etc/haproxy/haproxy.cfg
+2026-11-27 06:09:45 [INFO ] firewalld is not running - no firewall changes made (ensure ports 5000/tcp 5001/tcp are allowed)
+2026-11-27 06:09:45 [STEP ] ---- 3/4 Validate configuration and PostgreSQL backends ----
+2026-11-27 06:09:45 [OK   ] HAProxy configuration is valid (haproxy -c -f /etc/haproxy/haproxy.cfg)
+2026-11-27 06:09:45 [OK   ] Configuration routes to 172.30.80.21:5432
+2026-11-27 06:09:45 [OK   ] Configuration routes to 172.30.80.22:5432
+2026-11-27 06:09:45 [OK   ] PostgreSQL port reachable: 172.30.80.21:5432
+2026-11-27 06:09:45 [OK   ] Patroni REST API reachable: 172.30.80.21:8008
+2026-11-27 06:09:45 [INFO ]   GET http://172.30.80.21:8008/primary -> 200   /replica -> 503
+2026-11-27 06:09:45 [OK   ] PostgreSQL port reachable: 172.30.80.22:5432
+2026-11-27 06:09:45 [OK   ] Patroni REST API reachable: 172.30.80.22:8008
+2026-11-27 06:09:45 [INFO ]   GET http://172.30.80.22:8008/primary -> 503   /replica -> 200
+2026-11-27 06:09:45 [OK   ] Exactly one PostgreSQL node reports itself as primary (found 1)
+2026-11-27 06:09:45 [OK   ] All validation checks passed
+2026-11-27 06:09:45 [STEP ] ---- 4/4 Start HAProxy ----
+2026-11-27 06:09:45 [OK   ] HAProxy reloaded with the validated configuration
+2026-11-27 06:09:45 [INFO ] Waiting up to 20s for: HAProxy listens on ports 5000 and 5001
+2026-11-27 06:09:45 [OK   ] HAProxy listens on ports 5000 and 5001 (after ~0s)
+2026-11-27 06:09:45 [INFO ] Waiting up to 30s for: exactly one PostgreSQL server UP in the write backend
+2026-11-27 06:09:45 [OK   ] exactly one PostgreSQL server UP in the write backend (after ~0s)
+2026-11-27 06:09:45 [INFO ] Backend status:
+postgres_write pg-node-01 UP
+postgres_write pg-node-02 DOWN
+postgres_read pg-node-01 DOWN
+postgres_read pg-node-02 UP
+2026-11-27 06:09:45 [OK   ] haproxy-node-01 setup complete - HAProxy is routing PostgreSQL traffic
+2026-11-27 06:09:45 [OK   ] ===== setup-haproxy-node-01 completed successfully
+2026-11-27 06:09:45 [STEP ] ---- Step 8: [haproxy-node-02 172.30.80.32] haproxy-node-02/setup-haproxy-node-02.sh  ----
+2026-11-27 06:09:46 [INFO ] ===== setup-haproxy-node-02 started on haproxy-node-02 (log: /var/log/pgha/setup-haproxy-node-02.log)
+2026-11-27 06:09:46 [INFO ] Operating system: Rocky Linux 9.9 (Blue Onyx) (x86_64)
+2026-11-27 06:09:46 [INFO ] Configuration: /opt/pgha/configuration/haproxy-node-02.env (role: haproxy-node-02)
+2026-11-27 06:09:46 [OK   ] Server identity confirmed: haproxy-node-02 owns 172.30.80.32
+2026-11-27 06:09:46 [STEP ] ---- 1/4 Install HAProxy ----
+2026-11-27 06:09:46 [INFO ] Packages already installed: haproxy socat
+HAProxy version 2.8.14-c23fe91 2025/01/29 - https://haproxy.org/
+2026-11-27 06:09:46 [OK   ] HAProxy installed
+2026-11-27 06:09:46 [STEP ] ---- 2/4 Configure HAProxy ----
+Configuration file is valid
+2026-11-27 06:09:46 [OK   ] Generated configuration is valid (haproxy -c)
+2026-11-27 06:09:46 [INFO ] Unchanged: /etc/haproxy/haproxy.cfg
+2026-11-27 06:09:46 [INFO ] firewalld is not running - no firewall changes made (ensure ports 5000/tcp 5001/tcp are allowed)
+2026-11-27 06:09:46 [STEP ] ---- 3/4 Validate configuration and PostgreSQL backends ----
+2026-11-27 06:09:46 [OK   ] HAProxy configuration is valid (haproxy -c -f /etc/haproxy/haproxy.cfg)
+2026-11-27 06:09:46 [OK   ] Configuration routes to 172.30.80.21:5432
+2026-11-27 06:09:46 [OK   ] Configuration routes to 172.30.80.22:5432
+2026-11-27 06:09:46 [OK   ] PostgreSQL port reachable: 172.30.80.21:5432
+2026-11-27 06:09:46 [OK   ] Patroni REST API reachable: 172.30.80.21:8008
+2026-11-27 06:09:46 [INFO ]   GET http://172.30.80.21:8008/primary -> 200   /replica -> 503
+2026-11-27 06:09:46 [OK   ] PostgreSQL port reachable: 172.30.80.22:5432
+2026-11-27 06:09:46 [OK   ] Patroni REST API reachable: 172.30.80.22:8008
+2026-11-27 06:09:46 [INFO ]   GET http://172.30.80.22:8008/primary -> 503   /replica -> 200
+2026-11-27 06:09:46 [OK   ] Exactly one PostgreSQL node reports itself as primary (found 1)
+2026-11-27 06:09:46 [OK   ] All validation checks passed
+2026-11-27 06:09:46 [STEP ] ---- 4/4 Start HAProxy ----
+2026-11-27 06:09:46 [OK   ] HAProxy reloaded with the validated configuration
+2026-11-27 06:09:46 [INFO ] Waiting up to 20s for: HAProxy listens on ports 5000 and 5001
+2026-11-27 06:09:46 [OK   ] HAProxy listens on ports 5000 and 5001 (after ~0s)
+2026-11-27 06:09:46 [INFO ] Waiting up to 30s for: exactly one PostgreSQL server UP in the write backend
+2026-11-27 06:09:46 [OK   ] exactly one PostgreSQL server UP in the write backend (after ~0s)
+2026-11-27 06:09:46 [INFO ] Backend status:
+postgres_write pg-node-01 UP
+postgres_write pg-node-02 DOWN
+postgres_read pg-node-01 DOWN
+postgres_read pg-node-02 UP
+2026-11-27 06:09:46 [OK   ] haproxy-node-02 setup complete - HAProxy is routing PostgreSQL traffic
+2026-11-27 06:09:46 [OK   ] ===== setup-haproxy-node-02 completed successfully
+2026-11-27 06:09:46 [STEP ] ---- Step 9: [haproxy-node-01 172.30.80.31] keepalived-master/setup-keepalived-master.sh  ----
+2026-11-27 06:09:47 [INFO ] ===== setup-keepalived-master started on haproxy-node-01 (log: /var/log/pgha/setup-keepalived-master.log)
+2026-11-27 06:09:47 [INFO ] Operating system: Rocky Linux 9.9 (Blue Onyx) (x86_64)
+2026-11-27 06:09:47 [INFO ] Configuration: /opt/pgha/configuration/keepalived-master.env (role: keepalived-master)
+2026-11-27 06:09:47 [OK   ] Server identity confirmed: haproxy-node-01 (Keepalived MASTER) owns 172.30.80.31
+2026-11-27 06:09:47 [STEP ] ---- 1/4 Install Keepalived ----
+2026-11-27 06:09:47 [INFO ] Packages already installed: keepalived
+Keepalived v2.2.8 (04/04,2023), git commit v2.2.7-154-g292b299e+
+2026-11-27 06:09:47 [OK   ] Keepalived installed
+2026-11-27 06:09:47 [STEP ] ---- 2/4 Configure Keepalived (MASTER) ----
+2026-11-27 06:09:47 [INFO ] Unchanged: /usr/libexec/keepalived/pgha_check_haproxy.sh
+2026-11-27 06:09:47 [OK   ] Generated configuration is valid (keepalived -t)
+2026-11-27 06:09:47 [INFO ] Unchanged: /etc/keepalived/keepalived.conf
+2026-11-27 06:09:47 [INFO ] firewalld is not running - ensure VRRP (IP protocol 112) between 172.30.80.31 and 172.30.80.32 is allowed
+2026-11-27 06:09:47 [STEP ] ---- 3/4 Start Keepalived ----
+2026-11-27 06:09:47 [OK   ] Keepalived reloaded
+2026-11-27 06:09:47 [INFO ] Waiting up to 15s for: Keepalived reports a VRRP state
+2026-11-27 06:09:47 [OK   ] Keepalived reports a VRRP state (after ~0s)
+2026-11-27 06:09:47 [INFO ] VRRP state: Entering MASTER STATE; VIP 172.30.80.100 on this server: yes
+2026-11-27 06:09:47 [STEP ] ---- 4/4 Validate Keepalived and the VIP ----
+2026-11-27 06:09:47 [OK   ] keepalived.service is active
+2026-11-27 06:09:47 [OK   ] keepalived.service is enabled at boot
+2026-11-27 06:09:47 [OK   ] Configuration is valid (keepalived -t)
+2026-11-27 06:09:47 [OK   ] Health-check script exists and is root-owned
+2026-11-27 06:09:47 [INFO ] Local HAProxy health (check script): healthy
+2026-11-27 06:09:47 [INFO ] VRRP state: Entering MASTER STATE
+2026-11-27 06:09:47 [OK   ] MASTER with healthy HAProxy holds the VIP 172.30.80.100
+2026-11-27 06:09:47 [OK   ] VIP 172.30.80.100 accepts connections on port 5000
+2026-11-27 06:09:47 [OK   ] All validation checks passed
+2026-11-27 06:09:47 [OK   ] Keepalived MASTER setup complete
+2026-11-27 06:09:47 [OK   ] ===== setup-keepalived-master completed successfully
+2026-11-27 06:09:47 [STEP ] ---- Step 10: [haproxy-node-02 172.30.80.32] keepalived-backup/setup-keepalived-backup.sh  ----
+2026-11-27 06:09:48 [INFO ] ===== setup-keepalived-backup started on haproxy-node-02 (log: /var/log/pgha/setup-keepalived-backup.log)
+2026-11-27 06:09:48 [INFO ] Operating system: Rocky Linux 9.9 (Blue Onyx) (x86_64)
+2026-11-27 06:09:48 [INFO ] Configuration: /opt/pgha/configuration/keepalived-backup.env (role: keepalived-backup)
+2026-11-27 06:09:48 [OK   ] Server identity confirmed: haproxy-node-02 (Keepalived BACKUP) owns 172.30.80.32
+2026-11-27 06:09:48 [STEP ] ---- 1/4 Install Keepalived ----
+2026-11-27 06:09:48 [INFO ] Packages already installed: keepalived
+Keepalived v2.2.8 (04/04,2023), git commit v2.2.7-154-g292b299e+
+2026-11-27 06:09:48 [OK   ] Keepalived installed
+2026-11-27 06:09:48 [STEP ] ---- 2/4 Configure Keepalived (BACKUP) ----
+2026-11-27 06:09:48 [INFO ] Unchanged: /usr/libexec/keepalived/pgha_check_haproxy.sh
+2026-11-27 06:09:48 [OK   ] Generated configuration is valid (keepalived -t)
+2026-11-27 06:09:48 [INFO ] Unchanged: /etc/keepalived/keepalived.conf
+2026-11-27 06:09:48 [INFO ] firewalld is not running - ensure VRRP (IP protocol 112) between 172.30.80.32 and 172.30.80.31 is allowed
+2026-11-27 06:09:48 [STEP ] ---- 3/4 Start Keepalived ----
+2026-11-27 06:09:48 [OK   ] Keepalived reloaded
+2026-11-27 06:09:48 [INFO ] Waiting up to 15s for: Keepalived reports a VRRP state
+2026-11-27 06:09:48 [OK   ] Keepalived reports a VRRP state (after ~0s)
+2026-11-27 06:09:48 [INFO ] VRRP state: Entering BACKUP STATE; VIP 172.30.80.100 on this server: no
+2026-11-27 06:09:48 [STEP ] ---- 4/4 Validate Keepalived and the VIP ----
+2026-11-27 06:09:48 [OK   ] keepalived.service is active
+2026-11-27 06:09:48 [OK   ] keepalived.service is enabled at boot
+2026-11-27 06:09:48 [OK   ] Configuration is valid (keepalived -t)
+2026-11-27 06:09:48 [OK   ] Health-check script exists and is root-owned
+2026-11-27 06:09:48 [INFO ] Local HAProxy health (check script): healthy
+2026-11-27 06:09:48 [INFO ] VRRP state: Entering BACKUP STATE
+2026-11-27 06:09:48 [INFO ] VIP on this server: no
+2026-11-27 06:09:48 [OK   ] VIP 172.30.80.100 accepts connections on port 5000
+2026-11-27 06:09:48 [OK   ] All validation checks passed
+2026-11-27 06:09:48 [OK   ] Keepalived BACKUP setup complete
+2026-11-27 06:09:48 [OK   ] ===== setup-keepalived-backup completed successfully
+2026-11-27 06:09:48 [STEP ] ---- Verifying the cluster ----
+2026-11-27 06:09:48 [STEP ] ---- Step 11: [etcd-node-01 172.30.80.11] verify: etcd quorum ----
+2026-11-27 06:09:48 [INFO ] ===== check-etcd-quorum started on etcd-node-01 (log: /var/log/pgha/check-etcd-quorum.log)
+2026-11-27 06:09:48 [INFO ] Operating system: Rocky Linux 9.9 (Blue Onyx) (x86_64)
+2026-11-27 06:09:48 [INFO ] Configuration: /opt/pgha/configuration/etcd-node-01.env (role: etcd-node-01)
+2026-11-27 06:09:48 [STEP ] ---- Members ----
++------------------+---------+--------------+---------------------------+---------------------------+------------+
+|        ID        | STATUS  |     NAME     |        PEER ADDRS         |       CLIENT ADDRS        | IS LEARNER |
++------------------+---------+--------------+---------------------------+---------------------------+------------+
+| 73421ea3481898fa | started | etcd-node-02 | https://172.30.80.12:2380 | https://172.30.80.12:2379 |      false |
+| bbc0b67808c4aaa1 | started | etcd-node-03 | https://172.30.80.13:2380 | https://172.30.80.13:2379 |      false |
+| cd6634ccc9b9feba | started | etcd-node-01 | https://172.30.80.11:2380 | https://172.30.80.11:2379 |      false |
++------------------+---------+--------------+---------------------------+---------------------------+------------+
+2026-11-27 06:09:48 [STEP ] ---- Endpoint status ----
++---------------------------+------------------+---------+-----------------+---------+--------+-----------------------+--------+-----------+------------+-----------+------------+--------------------+--------+--------------------------+-------------------+
+|         ENDPOINT          |        ID        | VERSION | STORAGE VERSION | DB SIZE | IN USE | PERCENTAGE NOT IN USE | QUOTA  | IS LEADER | IS LEARNER | RAFT TERM | RAFT INDEX | RAFT APPLIED INDEX | ERRORS | DOWNGRADE TARGET VERSION | DOWNGRADE ENABLED |
++---------------------------+------------------+---------+-----------------+---------+--------+-----------------------+--------+-----------+------------+-----------+------------+--------------------+--------+--------------------------+-------------------+
+| https://172.30.80.11:2379 | cd6634ccc9b9feba |  3.6.16 |           3.6.0 |   41 kB |  41 kB |                    0% | 2.1 GB |      true |      false |         2 |        118 |                118 |        |                          |             false |
+| https://172.30.80.12:2379 | 73421ea3481898fa |  3.6.16 |           3.6.0 |   41 kB |  41 kB |                    0% | 2.1 GB |     false |      false |         2 |        118 |                118 |        |                          |             false |
+| https://172.30.80.13:2379 | bbc0b67808c4aaa1 |  3.6.16 |           3.6.0 |   41 kB |  41 kB |                    0% | 2.1 GB |     false |      false |         2 |        118 |                118 |        |                          |             false |
++---------------------------+------------------+---------+-----------------+---------+--------+-----------------------+--------+-----------+------------+-----------+------------+--------------------+--------+--------------------------+-------------------+
+2026-11-27 06:09:48 [STEP ] ---- Endpoint health ----
+2026-11-27 06:09:48 [OK   ] healthy: https://172.30.80.11:2379
+2026-11-27 06:09:48 [OK   ] healthy: https://172.30.80.12:2379
+2026-11-27 06:09:49 [OK   ] healthy: https://172.30.80.13:2379
+2026-11-27 06:09:49 [INFO ] Raft leader: https://172.30.80.11:2379
+2026-11-27 06:09:49 [OK   ] Quorum: 3 of 3 members healthy (2 required)
+2026-11-27 06:09:49 [OK   ] A Raft leader exists
+2026-11-27 06:09:49 [OK   ] All validation checks passed
+2026-11-27 06:09:49 [OK   ] ===== check-etcd-quorum completed successfully
+2026-11-27 06:09:49 [STEP ] ---- Step 12: [pg-node-01 172.30.80.21] verify: Patroni cluster status ----
+2026-11-27 06:09:49 [INFO ] ===== cluster-status started on pg-node-01 (log: /var/log/pgha/cluster-status.log)
+2026-11-27 06:09:49 [INFO ] Operating system: Rocky Linux 9.9 (Blue Onyx) (x86_64)
+2026-11-27 06:09:49 [INFO ] Configuration: /opt/pgha/configuration/postgres-primary.env (role: postgres-primary)
+2026-11-27 06:09:49 [OK   ] Server identity confirmed: pg-node-01 owns 172.30.80.21
+2026-11-27 06:09:49 [STEP ] ---- Patroni cluster 'pgha-sim' ----
++ Cluster: pgha-sim (7712728590468126280) --------+----+-------------+-----+------------+-----+
+| Member     | Host         | Role    | State     | TL | Receive LSN | Lag | Replay LSN | Lag |
++------------+--------------+---------+-----------+----+-------------+-----+------------+-----+
+| pg-node-01 | 172.30.80.21 | Leader  | running   |  1 |             |     |            |     |
+| pg-node-02 | 172.30.80.22 | Replica | streaming |  1 |   0/3071200 |   0 |  0/3071200 |   0 |
++------------+--------------+---------+-----------+----+-------------+-----+------------+-----+
+2026-11-27 06:09:50 [STEP ] ---- Failover/switchover history (latest 5) ----
++----+-----+--------+-----------+------------+
+| TL | LSN | Reason | Timestamp | New Leader |
++----+-----+--------+-----------+------------+
++----+-----+--------+-----------+------------+
+2026-11-27 06:09:51 [STEP ] ---- etcd ----
+2026-11-27 06:09:51 [OK   ] healthy: https://172.30.80.11:2379
+2026-11-27 06:09:51 [OK   ] healthy: https://172.30.80.12:2379
+2026-11-27 06:09:51 [OK   ] healthy: https://172.30.80.13:2379
+2026-11-27 06:09:51 [INFO ] Leader key in etcd: pg-node-01
+2026-11-27 06:09:51 [STEP ] ---- PostgreSQL nodes (Patroni REST API) ----
+2026-11-27 06:09:51 [INFO ] pg-node-01 (172.30.80.21): role=primary state=running /primary=200 /replica=503
+2026-11-27 06:09:51 [INFO ] pg-node-02 (172.30.80.22): role=replica state=running /primary=503 /replica=200
+2026-11-27 06:09:51 [OK   ] Exactly one primary
+2026-11-27 06:09:51 [OK   ] One healthy replica
+2026-11-27 06:09:51 [OK   ] All validation checks passed
+2026-11-27 06:09:51 [OK   ] ===== cluster-status completed successfully
+2026-11-27 06:09:51 [STEP ] ---- Step 13: [pg-node-01 172.30.80.21] verify: streaming replication ----
+2026-11-27 06:09:51 [INFO ] ===== check-replication started on pg-node-01 (log: /var/log/pgha/check-replication.log)
+2026-11-27 06:09:51 [INFO ] Operating system: Rocky Linux 9.9 (Blue Onyx) (x86_64)
+2026-11-27 06:09:51 [INFO ] Configuration: /opt/pgha/configuration/postgres-primary.env (role: postgres-primary)
+2026-11-27 06:09:51 [OK   ] Server identity confirmed: pg-node-01 owns 172.30.80.21
+2026-11-27 06:09:51 [INFO ] Leader: pg-node-01 (172.30.80.21)   Replica: pg-node-02 (172.30.80.22)
+2026-11-27 06:09:51 [STEP ] ---- Leader: WAL senders ----
+pg-node-02|172.30.80.22|streaming|async|0/3071238|0/3071238|0|2026-11-27 06:09:45.186307+00
+2026-11-27 06:09:51 [STEP ] ---- Leader: replication slots ----
+pg_node_02|physical|t|0/3071238|reserved
+2026-11-27 06:09:51 [STEP ] ---- Replica: WAL receiver ----
+streaming|172.30.80.21|pg_node_02|1|0/3071238|0/3071238|2026-11-27 06:09:45.183993+00
+2026-11-27 06:09:51 [INFO ] Replay lag: 0 bytes (maximum_lag_on_failover: 1048576)
+2026-11-27 06:09:51 [STEP ] ---- Checks ----
+2026-11-27 06:09:51 [OK   ] Leader pg-node-01 is primary (GET /primary = 200)
+2026-11-27 06:09:51 [OK   ] Replica pg-node-02 is healthy (GET /replica = 200)
+2026-11-27 06:09:51 [OK   ] Leader sends WAL to pg-node-02 (state streaming)
+2026-11-27 06:09:51 [OK   ] Replication slot pg_node_02 is active on the leader
+2026-11-27 06:09:51 [OK   ] WAL receiver on pg-node-02 is streaming
+2026-11-27 06:09:51 [OK   ] Replica and leader are on the same timeline
+2026-11-27 06:09:52 [OK   ] Replay lag <= maximum_lag_on_failover
+2026-11-27 06:09:52 [OK   ] All validation checks passed
+2026-11-27 06:09:52 [OK   ] ===== check-replication completed successfully
+2026-11-27 06:09:52 [STEP ] ---- Step 14: [haproxy-node-01 172.30.80.31] verify: HAProxy routing ----
+2026-11-27 06:09:52 [INFO ] ===== check-haproxy started on haproxy-node-01 (log: /var/log/pgha/check-haproxy.log)
+2026-11-27 06:09:52 [INFO ] Operating system: Rocky Linux 9.9 (Blue Onyx) (x86_64)
+2026-11-27 06:09:52 [INFO ] Configuration: /opt/pgha/configuration/haproxy-node-01.env (role: haproxy-node-01)
+2026-11-27 06:09:52 [OK   ] haproxy.service is active
+2026-11-27 06:09:52 [OK   ] Configuration is valid
+2026-11-27 06:09:52 [OK   ] Listening on write port 5000
+2026-11-27 06:09:52 [OK   ] Listening on read port 5001
+2026-11-27 06:09:52 [STEP ] ---- Backend status (proxy server status) ----
+postgres_write pg-node-01 UP
+postgres_write pg-node-02 DOWN
+postgres_read pg-node-01 DOWN
+postgres_read pg-node-02 UP
+2026-11-27 06:09:52 [INFO ] Write traffic -> pg-node-01
+2026-11-27 06:09:52 [INFO ] Read traffic  -> pg-node-02
+2026-11-27 06:09:52 [OK   ] Exactly one PostgreSQL server UP for writes
+2026-11-27 06:09:52 [OK   ] All validation checks passed
+2026-11-27 06:09:52 [OK   ] ===== check-haproxy completed successfully
+2026-11-27 06:09:52 [STEP ] ---- Step 15: [haproxy-node-02 172.30.80.32] verify: HAProxy routing ----
+2026-11-27 06:09:52 [INFO ] ===== check-haproxy started on haproxy-node-02 (log: /var/log/pgha/check-haproxy.log)
+2026-11-27 06:09:52 [INFO ] Operating system: Rocky Linux 9.9 (Blue Onyx) (x86_64)
+2026-11-27 06:09:52 [INFO ] Configuration: /opt/pgha/configuration/haproxy-node-02.env (role: haproxy-node-02)
+2026-11-27 06:09:52 [OK   ] haproxy.service is active
+2026-11-27 06:09:52 [OK   ] Configuration is valid
+2026-11-27 06:09:52 [OK   ] Listening on write port 5000
+2026-11-27 06:09:52 [OK   ] Listening on read port 5001
+2026-11-27 06:09:52 [STEP ] ---- Backend status (proxy server status) ----
+postgres_write pg-node-01 UP
+postgres_write pg-node-02 DOWN
+postgres_read pg-node-01 DOWN
+postgres_read pg-node-02 UP
+2026-11-27 06:09:52 [INFO ] Write traffic -> pg-node-01
+2026-11-27 06:09:52 [INFO ] Read traffic  -> pg-node-02
+2026-11-27 06:09:52 [OK   ] Exactly one PostgreSQL server UP for writes
+2026-11-27 06:09:52 [OK   ] All validation checks passed
+2026-11-27 06:09:52 [OK   ] ===== check-haproxy completed successfully
+2026-11-27 06:09:52 [STEP ] ---- Step 16: [haproxy-node-01 172.30.80.31] verify: Keepalived VIP ----
+2026-11-27 06:09:52 [INFO ] ===== check-vip started on haproxy-node-01 (log: /var/log/pgha/check-vip.log)
+2026-11-27 06:09:52 [INFO ] Operating system: Rocky Linux 9.9 (Blue Onyx) (x86_64)
+2026-11-27 06:09:52 [INFO ] Configuration: /opt/pgha/configuration/keepalived-master.env (role: keepalived-master)
+2026-11-27 06:09:53 [INFO ] Keepalived role: keepalived-master   VRRP state: Entering MASTER STATE
+2026-11-27 06:09:53 [INFO ] VIP 172.30.80.100/24 on this server: yes   local HAProxy healthy: yes
+2026-11-27 06:09:53 [OK   ] keepalived.service is active
+2026-11-27 06:09:53 [OK   ] No VIP on this server unless its HAProxy is healthy (VIP: yes, HAProxy healthy: yes)
+2026-11-27 06:09:53 [OK   ] VIP 172.30.80.100 accepts connections on port 5000
+2026-11-27 06:09:53 [OK   ] All validation checks passed
+2026-11-27 06:09:53 [OK   ] ===== check-vip completed successfully
+2026-11-27 06:09:53 [STEP ] ---- Step 17: [haproxy-node-02 172.30.80.32] verify: Keepalived VIP ----
+2026-11-27 06:09:53 [INFO ] ===== check-vip started on haproxy-node-02 (log: /var/log/pgha/check-vip.log)
+2026-11-27 06:09:53 [INFO ] Operating system: Rocky Linux 9.9 (Blue Onyx) (x86_64)
+2026-11-27 06:09:53 [INFO ] Configuration: /opt/pgha/configuration/keepalived-backup.env (role: keepalived-backup)
+2026-11-27 06:09:53 [INFO ] Keepalived role: keepalived-backup   VRRP state: Entering BACKUP STATE
+2026-11-27 06:09:53 [INFO ] VIP 172.30.80.100/24 on this server: no   local HAProxy healthy: yes
+2026-11-27 06:09:53 [OK   ] keepalived.service is active
+2026-11-27 06:09:53 [OK   ] No VIP on this server unless its HAProxy is healthy (VIP: no, HAProxy healthy: yes)
+2026-11-27 06:09:53 [OK   ] VIP 172.30.80.100 accepts connections on port 5000
+2026-11-27 06:09:53 [OK   ] All validation checks passed
+2026-11-27 06:09:53 [OK   ] ===== check-vip completed successfully
+2026-11-27 06:09:53 [STEP ] ---- Step 18: [pg-node-01 172.30.80.21] verify: SQL through the VIP ----
+write port 5000 -> 172.30.80.21/32 in_recovery=false
+read port  5001 -> 172.30.80.22/32 in_recovery=true
+2026-11-27 06:09:53 [OK   ] ===== deploy.sh finished successfully - summary: /root/patronisetup/prod_scripts/logs/deploy-20261127-060905/summary.txt

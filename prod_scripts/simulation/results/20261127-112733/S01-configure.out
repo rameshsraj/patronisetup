@@ -1,0 +1,13 @@
+2026-11-27 06:00:49 [WARN ] /root/patronisetup/prod_scripts/simulation/sim-answers.env has mode 644 - it contains passwords, use: chmod 600 /root/patronisetup/prod_scripts/simulation/sim-answers.env
+2026-11-27 06:00:49 [INFO ] Loaded answers from /root/patronisetup/prod_scripts/simulation/sim-answers.env
+2026-11-27 06:00:49 [INFO ] PG_SOURCE: empty - the servers download it from the internet
+2026-11-27 06:00:49 [OK   ] PATRONI_SOURCE: content verified - deploy.sh copies it from /root/media/patroni-wheels
+2026-11-27 06:00:49 [OK   ] ETCD_SOURCE: content verified - deploy.sh copies it from /root/media/etcd/etcd-v3.6.16-linux-amd64.tar.gz
+2026-11-27 06:00:49 [INFO ] HAPROXY_SOURCE: empty - the servers download it from the internet
+2026-11-27 06:00:49 [INFO ] KEEPALIVED_SOURCE: empty - the servers download it from the internet
+2026-11-27 06:00:49 [INFO ] TLS_SOURCE_DIR: empty - deploy.sh creates an internal CA when TLS is enabled
+2026-11-27 06:00:50 [OK   ] Configuration written: /root/patronisetup/prod_scripts/pgha.conf (mode 600)
+2026-11-27 06:00:50 [OK   ] All cluster values validated (server-scripts/configuration/collect-infrastructure-config.sh)
+
+Next step - deploy the whole cluster from this server:
+  bash /root/patronisetup/prod_scripts/deploy.sh                  (add --validate-only to only check SSH and the servers)

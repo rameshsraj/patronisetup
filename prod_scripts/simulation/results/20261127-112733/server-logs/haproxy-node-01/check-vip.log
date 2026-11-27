@@ -1,0 +1,20 @@
+2026-11-27 06:08:50 [INFO ] ===== check-vip started on haproxy-node-01 (log: /var/log/pgha/check-vip.log)
+2026-11-27 06:08:50 [INFO ] Operating system: Rocky Linux 9.9 (Blue Onyx) (x86_64)
+2026-11-27 06:08:50 [INFO ] Configuration: /opt/pgha/configuration/keepalived-master.env (role: keepalived-master)
+2026-11-27 06:08:50 [INFO ] Keepalived role: keepalived-master   VRRP state: Entering MASTER STATE
+2026-11-27 06:08:50 [INFO ] VIP 172.30.80.100/24 on this server: yes   local HAProxy healthy: yes
+2026-11-27 06:08:50 [OK   ] keepalived.service is active
+2026-11-27 06:08:50 [OK   ] No VIP on this server unless its HAProxy is healthy (VIP: yes, HAProxy healthy: yes)
+2026-11-27 06:08:50 [OK   ] VIP 172.30.80.100 accepts connections on port 5000
+2026-11-27 06:08:50 [OK   ] All validation checks passed
+2026-11-27 06:08:50 [OK   ] ===== check-vip completed successfully
+2026-11-27 06:09:52 [INFO ] ===== check-vip started on haproxy-node-01 (log: /var/log/pgha/check-vip.log)
+2026-11-27 06:09:52 [INFO ] Operating system: Rocky Linux 9.9 (Blue Onyx) (x86_64)
+2026-11-27 06:09:52 [INFO ] Configuration: /opt/pgha/configuration/keepalived-master.env (role: keepalived-master)
+2026-11-27 06:09:53 [INFO ] Keepalived role: keepalived-master   VRRP state: Entering MASTER STATE
+2026-11-27 06:09:53 [INFO ] VIP 172.30.80.100/24 on this server: yes   local HAProxy healthy: yes
+2026-11-27 06:09:53 [OK   ] keepalived.service is active
+2026-11-27 06:09:53 [OK   ] No VIP on this server unless its HAProxy is healthy (VIP: yes, HAProxy healthy: yes)
+2026-11-27 06:09:53 [OK   ] VIP 172.30.80.100 accepts connections on port 5000
+2026-11-27 06:09:53 [OK   ] All validation checks passed
+2026-11-27 06:09:53 [OK   ] ===== check-vip completed successfully
