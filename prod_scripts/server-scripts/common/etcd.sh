@@ -52,6 +52,14 @@ etcd_install() {
     installed="$(etcd_installed_version)"
     [[ "$installed" == "$ETCD_VERSION" ]] || die "etcd $installed is already installed in $ETCD_BIN_DIR but ETCD_VERSION=$ETCD_VERSION. Upgrading etcd is a maintenance operation and is not done by this script" 3
     log_ok "etcd $installed is already installed in $ETCD_BIN_DIR - nothing to install"
+  elif [[ "${YUM_ONLY:-no}" == yes && -z "${ETCD_SOURCE_PATH:-}" ]]; then
+    pkg_install_exact etcd "$ETCD_VERSION"
+    local binary source_binary
+    for binary in etcd etcdctl etcdutl; do
+      source_binary="$(pkg_find_executable etcd "$binary")" || die "Cannot locate $binary in approved etcd package" 2
+      pkg_link_executable etcd "$source_binary" "$ETCD_BIN_DIR/$binary"
+    done
+    [[ "$(etcd_installed_version)" == "$ETCD_VERSION" ]] || die 'Repository etcd binary version mismatch' 1
   else
     local arch name work
     case "$ARCH" in

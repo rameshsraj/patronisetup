@@ -1,0 +1,8 @@
+[pgha-verified-vendor-mirror]
+name=Test-only mirror of authenticated EDB and public PGDG signed RPMs
+baseurl=file:///vendor-rpms
+enabled=1
+gpgcheck=1
+repo_gpgcheck=0
+gpgkey=file:///vendor-rpms/edb-signing-key.asc file:///vendor-rpms/pgdg-signing-key.asc
+metadata_expire=0

@@ -9,13 +9,19 @@ prod_scripts/generated/
 prod_scripts/logs/
 
 # Local Docker simulation and its results - kept locally only
-prod_scripts/simulation/
+prod_scripts/simulation/*
+!prod_scripts/simulation/media-inventory-test.sh
+!prod_scripts/simulation/test-media-inventory.ps1
+!prod_scripts/simulation/repository-install-test.sh
+!prod_scripts/simulation/report-integration.sh
 
 # Real environment files of the server scripts (keep *.env.example templates)
 prod_scripts/server-scripts/configuration/*.env
 prod_scripts/server-scripts/configuration/generated/
 
 # Kept locally only - not part of the GitHub repository
+# Proprietary EDB installation media supplied for local inspection/deployment
+/edb-as18-*.rpm
 postgres-ha/
 .vscode/
 Design Document - PostgreSQL HA Setup.docx

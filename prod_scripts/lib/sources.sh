@@ -239,7 +239,7 @@ pkg_dir_or_rpm() { [[ ( -f "$1" && "$1" == *.rpm ) ]] || { [[ -d "$1" ]] && comp
 
 # ---------------------------------------------------------------- PostgreSQL installation paths
 # PG_BIN_DIR (where the PostgreSQL programs are installed) and PG_DATA_DIR (the database files)
-# are REQUIRED settings: there is no silent default, the operator enters them in configure.sh.
+# have wizard defaults; saved values and explicit overrides are validated identically.
 
 # pg_source_kind PG_SOURCE -> repository | rpm | source | binaries | unknown
 # repository = PG_SOURCE empty (PGDG download, or an existing installation in PG_BIN_DIR)
@@ -307,7 +307,9 @@ pg_bin_dir_note() {
   local d="$1" src="$2" major="$3"
   case "$(pg_source_kind "$src")" in
     repository)
-      if [[ "$d" == "/usr/pgsql-$major/bin" ]]; then
+      if [[ "$d" == /usr/edb/as18/bin && "$major" == 18 ]]; then
+        echo "EDB Advanced Server 18 is installed from preconfigured signed RPM repositories into $d (exact version is enforced by PG_EXACT_VERSION; compatible installed software is preserved)"
+      elif [[ "$d" == "/usr/pgsql-$major/bin" ]]; then
         echo "PostgreSQL $major is installed from the PGDG repository into $d (or used as is when already installed there)"
       else
         echo "PG_SOURCE is empty and $d is not the PGDG directory: PostgreSQL $major must ALREADY be installed in $d on both PostgreSQL servers (deploy.sh pre-flight checks it; nothing is downloaded)"

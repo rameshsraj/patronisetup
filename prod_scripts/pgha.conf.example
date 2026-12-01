@@ -3,6 +3,22 @@
 # missing passwords, validates everything and writes prod_scripts/pgha.conf with mode 600).
 # pgha.conf contains passwords: keep mode 600 and never commit it.
 
+# ---- Existing PostgreSQL and software availability (asked first)
+# yes: no PostgreSQL source question or download; actual binaries checked on BOTH servers.
+PG_INSTALLED_BOTH='no'
+# yes implies PG_INSTALLED_BOTH=yes. Requires verified healthy Patroni-managed replication;
+# skips both PostgreSQL/Patroni setup steps and requires the current credentials below.
+PG_REPLICATION_CONFIGURED='no'
+# yes: provide individual sources or a shared bundle; no: default to approved YUM/DNF repos.
+BINARIES_AVAILABLE='no'
+# Empty = administration machine. Remote IPv4 requires existing trusted key-based SSH.
+BINARY_SOURCE_HOST=''
+# Bundle subdirectories: postgresql, patroni, etcd, haproxy, keepalived.
+BINARY_SOURCE_DIR=''
+# yes forbids automatic GitHub/PyPI downloads or adding PGDG repositories.
+# On RHEL 9, YUM is DNF. Missing pinned packages cause a clear error; no silent fallback.
+YUM_ONLY='yes'
+
 # ---- Servers - the seven cluster servers and the application virtual IP
 # Cluster name (Patroni scope)
 CLUSTER_NAME='pgha-cluster'
@@ -45,33 +61,38 @@ SSH_CLEAR_PASSWORD='yes'
 
 # ---- Software sources - path on THIS server = copy and install from there, empty = download from the internet
 # PostgreSQL major version
-PG_VERSION='17'
-# PostgreSQL: directory with the PGDG RPMs (server, libs, client), source code or binaries - directory or .tar archive (empty = PGDG repository)
+PG_VERSION='18'
+# Explicit EDB profile; legacy community profiles use PG_EDITION=community and their own bin path.
+PG_EDITION='edb'
+PG_EXACT_VERSION='18.7.0'
+# EDB requires a preconfigured signed repository; no private repository URL belongs here.
 PG_SOURCE=''
 # Patroni version
 PATRONI_VERSION='4.1.5'
-# Patroni: directory with the patroni-<version> wheel and all dependency wheels (empty = PyPI)
+PATRONI_RPM_PACKAGE='edb-patroni'
+# EDB vendor Patroni installs from signed RPMs, not PyPI/wheels.
 PATRONI_SOURCE=''
 # etcd version
 ETCD_VERSION='3.6.16'
-# etcd: release archive etcd-v<version>-linux-amd64.tar.gz, SHA256SUMS next to it is used (empty = GitHub)
+# Empty = approved repositories with YUM_ONLY=yes. The isolated test explicitly uses 3.7.4;
+# this retained production pin requires its own approved repository and maintenance review.
 ETCD_SOURCE=''
 # HAProxy: haproxy RPM file or directory with it (add socat for offline) (empty = dnf repositories)
 HAPROXY_SOURCE=''
 # Keepalived: keepalived RPM file or directory with it (empty = dnf repositories)
 KEEPALIVED_SOURCE=''
 
-# ---- PostgreSQL installation and data directories on pg-node-01 and pg-node-02 (REQUIRED)
+# ---- PostgreSQL paths (defaults applied without prompting; overrides preserved)
 # PostgreSQL binary (bin) installation directory - REQUIRED
-#   RPM packages (PG_SOURCE empty or an RPM directory): always /usr/pgsql-<version>/bin
-#   binaries / source code in PG_SOURCE: any dedicated directory ending in /bin; the software is
-#   installed into its parent, e.g. /opt/postgresql/17/bin -> /opt/postgresql/17
-#   PG_SOURCE empty + another directory: PostgreSQL must already be installed there
-PG_BIN_DIR='/usr/pgsql-17/bin'
+#   EDB signed repository: /usr/edb/as18/bin (actual server name edb-postgres).
+#   Community PGDG RPMs: /usr/pgsql-<version>/bin. Custom paths require an existing
+#   installation or explicit legacy community binaries/source.
+PG_BIN_DIR='/usr/edb/as18/bin'
+PG_OS_USER='enterprisedb'
 # PostgreSQL data directory - REQUIRED (empty or new; an existing database is never overwritten)
-PG_DATA_DIR='/data/postgresql/17/data'
-# PostgreSQL WAL directory (separate from the data directory; configure.sh suggests <parent of PG_DATA_DIR>/wal)
-PG_WAL_DIR='/data/postgresql/17/wal'
+PG_DATA_DIR='/pg/data'
+# PostgreSQL WAL directory, not ordinary PostgreSQL diagnostic logs.
+PG_WAL_DIR='/pg/log/activelogs'
 # These three directories cannot be changed by deploy.sh once the cluster is deployed.
 
 # ---- Storage on the etcd servers
@@ -79,7 +100,7 @@ PG_WAL_DIR='/data/postgresql/17/wal'
 ETCD_DATA_DIR='/var/lib/etcd'
 
 # ---- Database and cluster credentials (empty = generated)
-# PostgreSQL superuser (postgres) password
+# PostgreSQL superuser (PG_OS_USER) password
 PG_SUPERUSER_PASSWORD=''
 # Replication username
 PG_REPLICATION_USER='replicator'

@@ -10,9 +10,8 @@
 #   - the software sources. A path (file or directory on THIS server) is copied to the servers
 #     and installed from there; an EMPTY value means "download from the internet automatically"
 #     (PostgreSQL: PGDG repository, Patroni: PyPI, etcd: GitHub, HAProxy/Keepalived: dnf)
-#   - REQUIRED PostgreSQL paths on both PostgreSQL servers: the binary installation directory
-#     (PG_BIN_DIR, e.g. /usr/pgsql-17/bin for RPMs, /opt/postgresql/17/bin for binaries) and the
-#     data directory (PG_DATA_DIR); the WAL directory defaults to <parent of PG_DATA_DIR>/wal
+#   - PostgreSQL paths default without prompting: /usr/edb/as18/bin, /pg/data,
+#     /pg/log/activelogs. Saved values and explicit overrides take precedence.
 #   - database, Patroni, etcd and VRRP passwords (Enter on an empty value = generate)
 #
 # Usage:
@@ -39,9 +38,18 @@ source "$PROD/common/logging.sh"
 source "$PROD/common/validation.sh"
 source "$PROD/common/security.sh"
 source "$HERE/lib/sources.sh"
+source "$HERE/lib/media-bundle.sh"
 
 # "#Section title" or NAME|TYPE|QUESTION|DEFAULT
 FIELDS=(
+  "#Existing PostgreSQL environment - answers are verified on both servers"
+  "PG_INSTALLED_BOTH|yesno|Is PostgreSQL already installed on BOTH primary and standby machines (yes/no)|no"
+  "PG_REPLICATION_CONFIGURED|yesno|Is streaming replication already configured between these machines (yes/no)|no"
+  "#Software availability - asked before server settings"
+  "BINARIES_AVAILABLE|yesno|Are software binaries available on the home/administration machine or another server (yes/no)|no"
+  "BINARY_SOURCE_HOST|optip|Bundle server IP (empty = this home/administration machine; existing trusted SSH key access required)|"
+  "BINARY_SOURCE_DIR|optpath|Shared software bundle directory (empty = use individual component paths)|"
+  "YUM_ONLY|yesno|Use only approved YUM/DNF repositories for missing software (no = legacy upstream downloads)|yes"
   "#Servers - the seven cluster servers and the application virtual IP"
   "CLUSTER_NAME|name|Cluster name (Patroni scope)|pgha-cluster"
   "ETCD_NODE_01_IP|ip|etcd-node-01 IP|"
@@ -63,18 +71,18 @@ FIELDS=(
   "SSH_IDENTITY|file|SSH private key on this server (created when missing)|"
   "SSH_CLEAR_PASSWORD|yesno|Remove SSH_PASSWORD from this file once key login works (yes/no)|yes"
   "#Software sources - path on THIS server = copy and install from there, empty = download from the internet"
-  "PG_VERSION|major|PostgreSQL major version|17"
-  "PG_SOURCE|src_pg|PostgreSQL: directory with the PGDG RPMs (server, libs, client), source code or binaries - directory or .tar archive (empty = PGDG repository)|"
+  "PG_VERSION|major|PostgreSQL major version|18"
+  "PG_SOURCE|src_pg|PostgreSQL: PGDG RPM directory, source code or binaries (empty = approved YUM/DNF repositories; upstream only with YUM_ONLY=no)|"
   "PATRONI_VERSION|version|Patroni version|4.1.5"
-  "PATRONI_SOURCE|src_wheels|Patroni: directory with the patroni-<version> wheel and all dependency wheels (empty = PyPI)|"
+  "PATRONI_SOURCE|src_wheels|Patroni: wheel directory with dependencies (empty = YUM/DNF; PyPI only with YUM_ONLY=no)|"
   "ETCD_VERSION|version|etcd version|3.6.16"
-  "ETCD_SOURCE|src_etcd|etcd: release archive etcd-v<version>-linux-amd64.tar.gz, SHA256SUMS next to it is used (empty = GitHub)|"
+  "ETCD_SOURCE|src_etcd|etcd: release archive with SHA256SUMS (empty = YUM/DNF; GitHub only with YUM_ONLY=no)|"
   "HAPROXY_SOURCE|src_rpm|HAProxy: haproxy RPM file or directory with it (add socat for offline) (empty = dnf repositories)|"
   "KEEPALIVED_SOURCE|src_rpm|Keepalived: keepalived RPM file or directory with it (empty = dnf repositories)|"
-  "#PostgreSQL installation and data directories on pg-node-01 and pg-node-02 (REQUIRED)"
-  "PG_BIN_DIR|pgbin|PostgreSQL binary (bin) installation directory - REQUIRED|"
-  "PG_DATA_DIR|pgdata|PostgreSQL data directory - REQUIRED|"
-  "PG_WAL_DIR|pgwal|PostgreSQL WAL directory (separate from the data directory)|"
+  "#PostgreSQL paths - automatic defaults, existing values and explicit overrides preserved"
+  "PG_BIN_DIR|pgbin|PostgreSQL executable directory (not prompted)|/usr/edb/as18/bin"
+  "PG_DATA_DIR|pgdata|PostgreSQL data directory (not prompted)|/pg/data"
+  "PG_WAL_DIR|pgwal|PostgreSQL WAL directory (not prompted)|/pg/log/activelogs"
   "#Storage on the etcd servers"
   "ETCD_DATA_DIR|path|etcd data directory|/var/lib/etcd"
   "#Database and cluster credentials (empty = generated)"
@@ -176,16 +184,32 @@ if [[ $SHOW == 1 ]]; then
 fi
 
 # ---------------------------------------------------------------- field handling
+# Preserve existing/explicit local sources; do not silently discard old configurations.
+if [[ -z "${BINARIES_AVAILABLE:-}" ]]; then
+  for key in PG_SOURCE PATRONI_SOURCE ETCD_SOURCE HAPROXY_SOURCE KEEPALIVED_SOURCE; do
+    [[ "$key" != PG_SOURCE || ( "${PG_INSTALLED_BOTH:-no}" != yes && "${PG_REPLICATION_CONFIGURED:-no}" != yes ) ]] || continue
+    [[ -z "${!key:-}" ]] || BINARIES_AVAILABLE=yes
+  done
+fi
+if [[ -f "$CONFIG" && -z "${YUM_ONLY:-}" ]]; then
+  YUM_ONLY=yes
+  log_warn 'Legacy configuration has no download policy: defaulting to approved YUM/DNF repositories. Explicit YUM_ONLY=no is required for legacy upstream downloads.'
+fi
+
 default_for() {   # NAME STATIC_DEFAULT
   case "$1" in
     SSH_IDENTITY) echo "$HOME/.ssh/id_ed25519" ;;
-    PG_WAL_DIR) [[ -n "${PG_DATA_DIR:-}" ]] && echo "$(dirname "$PG_DATA_DIR")/wal" ;;
     *) echo "$2" ;;
   esac
   return 0
 }
 
 generated_value() {   # TYPE
+  if [[ "$1" == secret && "${PG_REPLICATION_CONFIGURED:-no}" == yes ]]; then
+    case "${name:-}" in
+      PG_SUPERUSER_PASSWORD|PG_REPLICATION_PASSWORD|PATRONI_RESTAPI_PASSWORD) return 0 ;;
+    esac
+  fi
   case "$1" in
     secret) generate_secret 24 ;;
     vrrppass) generate_secret 8 ;;
@@ -220,7 +244,13 @@ field_problem() {   # NAME TYPE VALUE -> prints a description of the problem
     version)  is_version "$v" || echo "a version number (e.g. 4.1.5)" ;;
     path)     is_abs_path "$v" || echo "an absolute path without spaces is required" ;;
     optpath)  [[ -z "$v" ]] || is_abs_path "$v" || echo "empty or an absolute path without spaces" ;;
-    secret)   is_secret "$v" || echo "12-128 characters: letters, digits and . _ @ % + = , ^ ~ -" ;;
+    optip)    [[ -z "$v" ]] || is_ipv4 "$v" || echo "empty or an IPv4 address" ;;
+    secret)
+      if [[ -z "$v" && "${PG_REPLICATION_CONFIGURED:-no}" == yes ]]; then
+        echo 'existing replication requires the current credential; it is not generated or rotated'
+      else
+        is_secret "$v" || echo "12-128 characters: letters, digits and . _ @ % + = , ^ ~ -"
+      fi ;;
     vrrppass) [[ "$v" =~ ^[A-Za-z0-9]{1,8}$ ]] || echo "1-8 letters/digits (VRRP limit)" ;;
     token)    is_name "$v" || echo "letters, digits, '.', '_', '-'" ;;
     src_pg)     source_problem pg "$v" "${PG_VERSION:-}" || true ;;
@@ -238,6 +268,10 @@ field_problem() {   # NAME TYPE VALUE -> prints a description of the problem
 path_hint() {   # NAME
   case "$1" in
     PG_BIN_DIR)
+      if [[ "${PG_INSTALLED_BOTH:-no}" == yes || "${PG_REPLICATION_CONFIGURED:-no}" == yes ]]; then
+        echo '  Enter the ACTUAL existing PostgreSQL bin directory on both servers; no PostgreSQL download will be attempted.'
+        return 0
+      fi
       case "$(pg_source_kind "${PG_SOURCE:-}")" in
         repository) echo "  PG_SOURCE is empty = PostgreSQL from the PGDG repository: the packages install into /usr/pgsql-${PG_VERSION}/bin."
                     echo "  (Another directory is only possible for an installation that already exists there, or with binaries/source code in PG_SOURCE.)" ;;
@@ -272,18 +306,42 @@ for f in "${FIELDS[@]}"; do
     continue
   fi
   IFS='|' read -r name type question static_default <<< "$f"
+  if [[ "$name" == PG_SOURCE && ( "${PG_INSTALLED_BOTH:-no}" == yes || "${PG_REPLICATION_CONFIGURED:-no}" == yes ) ]]; then
+    PG_SOURCE=''
+    log_info 'Skipping PostgreSQL download/binary source: existing installation must be verified on BOTH servers'
+    continue
+  fi
+  if [[ "$type" == src_* && "$name" != TLS_SOURCE_DIR && "${BINARIES_AVAILABLE:-no}" == no ]]; then
+    [[ -z "${!name:-}" ]] || problems+=("$name is set: select BINARIES_AVAILABLE=yes to preserve and use it")
+    printf -v "$name" '%s' "${!name:-}"
+    continue
+  fi
+  # Stage only once, after SSH settings and before validating component sources.
+  if [[ "$name" == PG_VERSION && "${BINARIES_AVAILABLE:-no}" == yes && -n "${BINARY_SOURCE_DIR:-}" ]]; then
+    media_bundle_prepare || die 'Cannot use the software bundle; no deployment attempted' 2
+  fi
+  if [[ "$name" == BINARY_SOURCE_HOST || "$name" == BINARY_SOURCE_DIR ]]; then
+    if [[ "${BINARIES_AVAILABLE:-no}" == no ]]; then
+      [[ -z "${!name:-}" ]] || die "$name requires BINARIES_AVAILABLE=yes" 2
+      printf -v "$name" '%s' ''
+      continue
+    fi
+  fi
   current="${!name-}"
   if [[ -z "$current" && "$type" != sshpass && "$type" != src_* && "$type" != optpath ]]; then
     current="$(default_for "$name" "$static_default")"
   fi
-  if [[ $INTERACTIVE == 1 && -z "${CLI[$name]+x}" ]]; then
+  if [[ $INTERACTIVE == 1 && -z "${CLI[$name]+x}" && "$type" != pgbin && "$type" != pgdata && "$type" != pgwal ]]; then
     while true; do
       case "$type" in
         sshpass)
           read_secret "$question for '$SSH_USER' [$([[ -n "$current" ]] && echo 'Enter = keep current' || echo 'Enter = none, SSH key login already works')]"
           answer="${ANSWER:-$current}" ;;
         secret|vrrppass)
-          read_secret "$question [$([[ -n "$current" ]] && echo 'Enter = keep current' || echo 'Enter = generate')]"
+          hint='Enter = generate'
+          [[ "$type" != secret || "${PG_REPLICATION_CONFIGURED:-no}" != yes ]] || hint='enter the CURRENT credential; no rotation'
+          [[ -z "$current" ]] || hint='Enter = keep current'
+          read_secret "$question [$hint]"
           answer="${ANSWER:-$current}"
           [[ -z "$answer" ]] && answer="$(generated_value "$type")" ;;
         *)
@@ -303,6 +361,10 @@ for f in "${FIELDS[@]}"; do
       [[ "$type" == src_* ]] && echo "  Enter a correct path, or '-' to download it from the internet instead."
     done
     current="$answer"
+    if [[ "$name" == PG_REPLICATION_CONFIGURED && "$current" == yes ]]; then
+      PG_INSTALLED_BOTH=yes
+      log_info 'Existing replication implies PostgreSQL is installed on both machines; both claims will be verified'
+    fi
     [[ "$type" == src_* && -n "$current" ]] && echo "  -> will be copied from $current"
     [[ "$type" == src_* && -z "$current" ]] && echo "  -> will be downloaded from the internet by the servers"
     [[ "$type" == pgbin ]] && echo "  -> $(pg_bin_dir_note "$current" "${PG_SOURCE:-}" "$PG_VERSION")"
@@ -315,12 +377,21 @@ for f in "${FIELDS[@]}"; do
   fi
   printf -v "$name" '%s' "$current"
 done
+[[ "$PG_REPLICATION_CONFIGURED" != yes ]] || PG_INSTALLED_BOTH=yes
+if [[ "$BINARIES_AVAILABLE" == no ]]; then
+  for key in PG_SOURCE PATRONI_SOURCE ETCD_SOURCE HAPROXY_SOURCE KEEPALIVED_SOURCE; do
+    [[ -z "${!key}" ]] || problems+=("$key is set: select BINARIES_AVAILABLE=yes to preserve and use it")
+  done
+fi
+[[ -z "$BINARY_SOURCE_HOST" || -n "$BINARY_SOURCE_DIR" ]] || problems+=('BINARY_SOURCE_HOST requires BINARY_SOURCE_DIR')
 if [[ ${#problems[@]} -gt 0 ]]; then
   printf '  %s\n' "${problems[@]}" >&2
   die "${#problems[@]} invalid value(s) - fix them and run configure.sh again" 2
 fi
 for key in PG_SOURCE PATRONI_SOURCE ETCD_SOURCE HAPROXY_SOURCE KEEPALIVED_SOURCE TLS_SOURCE_DIR; do
-  if [[ -n "${!key}" ]]; then
+  if [[ "$key" == PG_SOURCE && "$PG_INSTALLED_BOTH" == yes ]]; then
+    log_info 'PG_SOURCE: skipped - verify and reuse PostgreSQL on both servers; no download'
+  elif [[ -n "${!key}" ]]; then
     log_ok "$key: content verified - deploy.sh copies it from ${!key}"
   elif [[ "$key" == TLS_SOURCE_DIR ]]; then
     log_info "$key: empty - deploy.sh creates an internal CA when TLS is enabled"
@@ -328,7 +399,11 @@ for key in PG_SOURCE PATRONI_SOURCE ETCD_SOURCE HAPROXY_SOURCE KEEPALIVED_SOURCE
     log_info "$key: empty - the servers download it from the internet"
   fi
 done
-log_info "PostgreSQL programs : $(pg_bin_dir_note "$PG_BIN_DIR" "$PG_SOURCE" "$PG_VERSION")"
+if [[ "$PG_INSTALLED_BOTH" == yes ]]; then
+  log_info "PostgreSQL programs : required existing installation at $PG_BIN_DIR (both servers)"
+else
+  log_info "PostgreSQL programs : $(pg_bin_dir_note "$PG_BIN_DIR" "$PG_SOURCE" "$PG_VERSION")"
+fi
 log_info "PostgreSQL data     : $PG_DATA_DIR   WAL: $PG_WAL_DIR   (on $PG_PRIMARY_IP and $PG_SECONDARY_IP)"
 
 # ---------------------------------------------------------------- write the file

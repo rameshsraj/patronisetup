@@ -1,0 +1,72 @@
+name: pgha-edb18
+x-node: &node
+  image: pgha-edb18-node:rocky9
+  privileged: true
+  cgroup: host
+  tmpfs: ["/run", "/run/lock", "/tmp"]
+  restart: "no"
+  stop_grace_period: 60s
+  volumes: &common-volumes
+    - /sys/fs/cgroup:/sys/fs/cgroup:rw
+    - ../generated/vendor-rpms:/vendor-rpms:ro
+services:
+  etcd-node-01:
+    <<: *node
+    build: {context: ., dockerfile: node.Dockerfile}
+    hostname: etcd-node-01
+    volumes:
+      - /sys/fs/cgroup:/sys/fs/cgroup:rw
+      - ../generated/vendor-rpms:/vendor-rpms:ro
+      - etcd01:/var/lib/etcd
+    networks: {testnet: {ipv4_address: 172.30.81.11}}
+  etcd-node-02:
+    <<: *node
+    hostname: etcd-node-02
+    volumes:
+      - /sys/fs/cgroup:/sys/fs/cgroup:rw
+      - ../generated/vendor-rpms:/vendor-rpms:ro
+      - etcd02:/var/lib/etcd
+    networks: {testnet: {ipv4_address: 172.30.81.12}}
+  etcd-node-03:
+    <<: *node
+    hostname: etcd-node-03
+    volumes:
+      - /sys/fs/cgroup:/sys/fs/cgroup:rw
+      - ../generated/vendor-rpms:/vendor-rpms:ro
+      - etcd03:/var/lib/etcd
+    networks: {testnet: {ipv4_address: 172.30.81.13}}
+  pg-node-01:
+    <<: *node
+    hostname: pg-node-01
+    volumes:
+      - /sys/fs/cgroup:/sys/fs/cgroup:rw
+      - ../generated/vendor-rpms:/vendor-rpms:ro
+      - pg01:/pg
+    networks: {testnet: {ipv4_address: 172.30.81.21}}
+  pg-node-02:
+    <<: *node
+    hostname: pg-node-02
+    volumes:
+      - /sys/fs/cgroup:/sys/fs/cgroup:rw
+      - ../generated/vendor-rpms:/vendor-rpms:ro
+      - pg02:/pg
+    networks: {testnet: {ipv4_address: 172.30.81.22}}
+  haproxy-node-01:
+    <<: *node
+    hostname: haproxy-node-01
+    networks: {testnet: {ipv4_address: 172.30.81.31}}
+  haproxy-node-02:
+    <<: *node
+    hostname: haproxy-node-02
+    networks: {testnet: {ipv4_address: 172.30.81.32}}
+networks:
+  testnet:
+    driver: bridge
+    ipam:
+      config: [{subnet: 172.30.81.0/24, ip_range: 172.30.81.240/28}]
+volumes:
+  pg01:
+  pg02:
+  etcd01:
+  etcd02:
+  etcd03:

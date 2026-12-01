@@ -25,20 +25,25 @@ source "$HERE/../common/logging.sh"
 source "$HERE/../common/validation.sh"
 source "$HERE/../common/security.sh"
 source "$HERE/../common/network-check.sh"
+source "$HERE/../common/postgres.sh"
 
 # NAME|TYPE|ONLY_WHEN_YES|DESCRIPTION|DEFAULT
 FIELDS=(
+  "YUM_ONLY|yesno||Use approved YUM/DNF repositories for missing software (no = legacy upstream sources)|yes"
+  "PG_INSTALLED_BOTH|yesno||Require existing PostgreSQL binaries on both machines (never download PostgreSQL)|no"
   "CLUSTER_NAME|name||Patroni cluster name (scope)|pgha-cluster"
   "PG_PRIMARY_HOSTNAME|name||PostgreSQL primary hostname (Patroni member name)|pg-node-01"
   "PG_PRIMARY_IP|ip||PostgreSQL primary server IP|"
   "PG_SECONDARY_HOSTNAME|name||PostgreSQL secondary hostname (Patroni member name)|pg-node-02"
   "PG_SECONDARY_IP|ip||PostgreSQL secondary server IP|"
-  "PG_VERSION|major||PostgreSQL major version|17"
+  "PG_VERSION|major||PostgreSQL major version|18"
   "PG_PORT|port||PostgreSQL port|5432"
   "PATRONI_REST_PORT|port||Patroni REST API port|8008"
-  "PG_SOURCE_PATH|optpath||Local PostgreSQL source on the PG servers: RPM dir/file, source code or binaries (empty = PGDG repository)|"
+  "PG_SOURCE_PATH|optpath||Local PostgreSQL source on the PG servers (empty = repository for selected edition)|"
   "PG_INSTALL_PREFIX|path||PostgreSQL installation directory (prefix)|"
   "PG_BIN_DIR|path||PostgreSQL binary directory|"
+  "PG_EDITION|edition||PostgreSQL edition: community or edb (default derived from binary path)|"
+  "PG_EXACT_VERSION|exactversion||Exact PostgreSQL version (EDB default 18.7.0; community empty = legacy major only)|"
   "PG_DATA_DIR|path||PostgreSQL data directory|"
   "PG_WAL_DIR|path||PostgreSQL WAL directory (outside the data directory)|"
   "PG_OS_USER|name||PostgreSQL operating-system user (also the database superuser name)|postgres"
@@ -53,6 +58,7 @@ FIELDS=(
   "PG_ARCHIVE_ENABLED|yesno||Enable WAL archiving (archive_mode)|no"
   "PG_ARCHIVE_COMMAND|command|PG_ARCHIVE_ENABLED|archive_command (no single quotes)|"
   "PATRONI_VERSION|version||Patroni version|4.1.5"
+  "PATRONI_RPM_PACKAGE|patronipackage||Repository Patroni package: patroni or edb-patroni (default based on edition)|"
   "PATRONI_INSTALL_DIR|path||Patroni installation directory (Python virtual environment)|/opt/patroni"
   "PATRONI_CONF_DIR|path||Patroni configuration directory|/etc/patroni"
   "PATRONI_WHEEL_DIR|optpath||Local Python wheel directory for offline Patroni installation (empty = PyPI)|"
@@ -97,7 +103,7 @@ FIELDS=(
   "KEEPALIVED_CONFIG_PATH|path||Keepalived configuration file|/etc/keepalived/keepalived.conf"
 )
 
-PG_VARS=(CLUSTER_NAME PG_PRIMARY_HOSTNAME PG_PRIMARY_IP PG_SECONDARY_HOSTNAME PG_SECONDARY_IP PG_VERSION
+PG_VARS=(YUM_ONLY PG_INSTALLED_BOTH CLUSTER_NAME PG_PRIMARY_HOSTNAME PG_PRIMARY_IP PG_SECONDARY_HOSTNAME PG_SECONDARY_IP PG_VERSION PG_EDITION PG_EXACT_VERSION PATRONI_RPM_PACKAGE
   PG_PORT PATRONI_REST_PORT PG_SOURCE_PATH PG_INSTALL_PREFIX PG_BIN_DIR PG_DATA_DIR PG_WAL_DIR PG_OS_USER
   PG_LOCALE PG_SUPERUSER_PASSWORD PG_REPLICATION_USER PG_REPLICATION_PASSWORD PG_SSL_ENABLED
   PG_SSL_CERT_FILE PG_SSL_KEY_FILE PG_SSL_CA_FILE PG_ARCHIVE_ENABLED PG_ARCHIVE_COMMAND PATRONI_VERSION
@@ -105,7 +111,7 @@ PG_VARS=(CLUSTER_NAME PG_PRIMARY_HOSTNAME PG_PRIMARY_IP PG_SECONDARY_HOSTNAME PG
   PATRONI_TTL PATRONI_LOOP_WAIT PATRONI_RETRY_TIMEOUT PATRONI_MAX_LAG_ON_FAILOVER PATRONI_SYNCHRONOUS_MODE
   ETCD_NODE_01_IP ETCD_NODE_02_IP ETCD_NODE_03_IP ETCD_CLIENT_PORT ETCD_TLS_ENABLED ETCD_CA_FILE
   ETCD_CLIENT_CERT_FILE ETCD_CLIENT_KEY_FILE HAPROXY_NODE_01_IP HAPROXY_NODE_02_IP)
-ETCD_VARS=(ETCD_NODE_01_IP ETCD_NODE_02_IP ETCD_NODE_03_IP ETCD_CLIENT_PORT ETCD_PEER_PORT ETCD_VERSION
+ETCD_VARS=(YUM_ONLY ETCD_NODE_01_IP ETCD_NODE_02_IP ETCD_NODE_03_IP ETCD_CLIENT_PORT ETCD_PEER_PORT ETCD_VERSION
   ETCD_SOURCE_PATH ETCD_BIN_DIR ETCD_CONF_DIR ETCD_DATA_DIR ETCD_CLUSTER_TOKEN ETCD_TLS_ENABLED
   ETCD_CA_FILE ETCD_CERT_FILE ETCD_KEY_FILE)
 HAPROXY_VARS=(PG_PRIMARY_HOSTNAME PG_PRIMARY_IP PG_SECONDARY_HOSTNAME PG_SECONDARY_IP PG_PORT
@@ -152,11 +158,16 @@ default_for() {   # NAME STATIC_DEFAULT
   case "$1" in
     PG_INSTALL_PREFIX)
       if [[ "${PG_BIN_DIR:-}" == /*/bin ]]; then echo "${PG_BIN_DIR%/bin}"
-      elif [[ -z "${PG_SOURCE_PATH:-}" ]]; then echo "/usr/pgsql-$PG_VERSION"
-      else echo "/opt/postgresql/$PG_VERSION"; fi ;;
+      elif [[ "${PG_EDITION:-}" == community || "${PG_VERSION:-18}" != 18 ]]; then echo "/usr/pgsql-$PG_VERSION"
+      else echo /usr/edb/as18; fi ;;
     PG_BIN_DIR) echo "$PG_INSTALL_PREFIX/bin" ;;
-    PG_DATA_DIR) echo "/data/postgresql/$PG_VERSION/data" ;;
-    PG_WAL_DIR) echo "/data/postgresql/$PG_VERSION/wal" ;;
+    PG_EDITION)
+      case "$PG_BIN_DIR" in /usr/edb/as*/bin) echo edb ;; *) echo community ;; esac ;;
+    PG_EXACT_VERSION) [[ "$PG_EDITION" != edb ]] || echo 18.7.0; return 0 ;;
+    PATRONI_RPM_PACKAGE)
+      if [[ "$PG_EDITION" == edb ]]; then echo edb-patroni; else echo patroni; fi ;;
+    PG_DATA_DIR) echo /pg/data ;;
+    PG_WAL_DIR) echo /pg/log/activelogs ;;
     *) echo "$2" ;;
   esac
 }
@@ -169,6 +180,9 @@ valid_value() {   # TYPE VALUE
     port)     is_port "$v" ;;
     major)    [[ "$v" =~ ^[0-9]+$ ]] ;;
     version)  is_version "$v" ;;
+    edition)  [[ "$v" == community || "$v" == edb ]] ;;
+    exactversion) [[ -z "$v" || "$v" =~ ^[0-9]+\.[0-9]+(\.[0-9]+)?$ ]] ;;
+    patronipackage) [[ "$v" == patroni || "$v" == edb-patroni ]] ;;
     path)     is_abs_path "$v" ;;
     optpath)  [[ -z "$v" ]] || is_abs_path "$v" ;;
     uint)     is_uint "$v" ;;
@@ -201,7 +215,7 @@ for field in "${FIELDS[@]}"; do
   fi
   current="${!name-}"
   [[ -z "$current" ]] && current="$(default_for "$name" "$static_default")"
-  if [[ $INTERACTIVE == 1 && -z "${FIXED[$name]:-}" ]]; then
+  if [[ $INTERACTIVE == 1 && -z "${FIXED[$name]:-}" && "$name" != PG_INSTALL_PREFIX && "$name" != PG_BIN_DIR && "$name" != PG_DATA_DIR && "$name" != PG_WAL_DIR ]]; then
     while true; do
       if [[ "$type" == secret || "$type" == vrrppass ]]; then
         read -r -s -p "$desc [$([[ -n "$current" ]] && echo 'Enter = keep current' || echo 'Enter = generate')]: " answer; echo
@@ -224,6 +238,7 @@ for field in "${FIELDS[@]}"; do
 done
 
 # ---------------------------------------------------------------- cross-field validation
+pg_validate_edition_config
 ip_to_int() { local IFS=.; read -r a b c d <<< "$1"; echo $(( (a << 24) | (b << 16) | (c << 8) | d )); }
 same_subnet() { local m=$(( (0xFFFFFFFF << (32 - VIP_PREFIX)) & 0xFFFFFFFF )); (( ($(ip_to_int "$1") & m) == ($(ip_to_int "$2") & m) )); }
 
@@ -236,7 +251,7 @@ require_distinct PG_PRIMARY_IP PG_SECONDARY_IP ETCD_NODE_01_IP ETCD_NODE_02_IP E
 (( PATRONI_LOOP_WAIT + 2 * PATRONI_RETRY_TIMEOUT <= PATRONI_TTL )) || die "Patroni requires loop_wait + 2 x retry_timeout <= ttl" 2
 (( KEEPALIVED_PRIORITY_MASTER > KEEPALIVED_PRIORITY_BACKUP )) || die "MASTER priority must be higher than BACKUP priority" 2
 same_subnet "$VIP" "$HAPROXY_NODE_01_IP" && same_subnet "$VIP" "$HAPROXY_NODE_02_IP" || die "VIP $VIP/$VIP_PREFIX is not in the same subnet as both HAProxy servers" 2
-if [[ -z "$PG_SOURCE_PATH" && "$PG_BIN_DIR" != "/usr/pgsql-$PG_VERSION/bin" ]]; then
+if [[ "$PG_EDITION" == community && -z "$PG_SOURCE_PATH" && "$PG_BIN_DIR" != "/usr/pgsql-$PG_VERSION/bin" ]]; then
   log_warn "PG_BIN_DIR=$PG_BIN_DIR is not the PGDG directory /usr/pgsql-$PG_VERSION/bin and no PostgreSQL source is given: PostgreSQL $PG_VERSION must already be installed in $PG_BIN_DIR"
 fi
 log_ok "All values validated"
@@ -252,15 +267,39 @@ fi
 
 # ---------------------------------------------------------------- output
 write_env() {   # FILE ROLE VAR...
-  local file="$1" role="$2" var
+  local file="$1" role="$2" var tmp merged
   shift 2
+  [[ ! -L "$file" ]] || die "Refusing symlinked role configuration: $file" 2
+  tmp="$(mktemp "$file.XXXXXX")"
   {
     echo "# pgha configuration for role: ${role:-all roles (administration workstation only)}"
     echo "# Generated $(date '+%Y-%m-%d %H:%M:%S') by collect-infrastructure-config.sh - contains secrets (mode 600)."
     [[ -n "$role" ]] && echo "PGHA_ROLE='$role'"
     for var in "$@"; do printf "%s='%s'\n" "$var" "${!var}"; done
-  } > "$file"
-  chmod 600 "$file"
+  } > "$tmp"
+  if [[ -f "$file" ]]; then
+    # Replace only generated assignments. Preserve unknown, role-specific extra
+    # settings/comments verbatim; never copy all workstation secrets to a role.
+    merged="$(mktemp "$file.XXXXXX")"
+    awk '
+      NR == FNR {
+        if ($0 ~ /^[A-Za-z_][A-Za-z0-9_]*=/) {
+          key=$0; sub(/=.*/, "", key); value[key]=$0; order[++n]=key
+        }
+        next
+      }
+      {
+        key=$0; sub(/^[[:space:]]*/, "", key); sub(/^export[[:space:]]+/, "", key); sub(/=.*/, "", key)
+        if (key in value) { if (!seen[key]++) print value[key] }
+        else print
+      }
+      END { for (i=1; i<=n; i++) if (!seen[order[i]]) print value[order[i]] }
+    ' "$tmp" "$file" > "$merged"
+    rm -f "$tmp"
+    tmp="$merged"
+  fi
+  chmod 600 "$tmp"
+  mv -f "$tmp" "$file"
   log_ok "Written: $file"
 }
 

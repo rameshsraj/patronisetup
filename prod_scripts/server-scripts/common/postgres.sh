@@ -5,7 +5,35 @@
 
 PG_SOCKET_DIR="/run/postgresql"   # created by the patroni.service RuntimeDirectory setting
 
+# Also used by the controller/collector before any installer is invoked.
+pg_validate_edition_config() {
+  if [[ -z "${PG_EDITION:-}" ]]; then
+    case "${PG_BIN_DIR:-}" in /usr/edb/as*/bin) PG_EDITION=edb ;; *) PG_EDITION=community ;; esac
+  fi
+  case "$PG_EDITION" in
+    community)
+      : "${PG_EXACT_VERSION:=}" "${PATRONI_RPM_PACKAGE:=patroni}"
+      [[ "${PG_BIN_DIR:-}" != /usr/edb/as*/bin ]] || die 'EDB binary paths require PG_EDITION=edb' 2 ;;
+    edb)
+      : "${PG_EXACT_VERSION:=18.7.0}" "${PATRONI_RPM_PACKAGE:=edb-patroni}"
+      [[ "${PG_VERSION:-}" == 18 && "${PG_BIN_DIR:-}" == /usr/edb/as18/bin ]] \
+        || die 'EDB repository support requires PG_VERSION=18 and PG_BIN_DIR=/usr/edb/as18/bin' 2
+      [[ -z "${PG_SOURCE_PATH:-${PG_SOURCE:-}}" ]] \
+        || die 'Local EDB media is not supported here; clear PG_SOURCE/PG_SOURCE_PATH and preconfigure a signed repository' 2 ;;
+    *) die 'PG_EDITION must be community or edb' 2 ;;
+  esac
+  [[ "${PG_VERSION:-}" =~ ^[0-9]+$ ]] || die 'PG_VERSION must be a major version' 2
+  if [[ -n "$PG_EXACT_VERSION" ]]; then
+    [[ "$PG_EXACT_VERSION" =~ ^[0-9]+\.[0-9]+(\.[0-9]+)?$ && "${PG_EXACT_VERSION%%.*}" == "$PG_VERSION" ]] \
+      || die 'PG_EXACT_VERSION must be an exact numeric version matching PG_VERSION' 2
+  fi
+  case "$PATRONI_RPM_PACKAGE" in patroni|edb-patroni) ;; *) die 'PATRONI_RPM_PACKAGE must be patroni or edb-patroni' 2 ;; esac
+  [[ ( "$PG_EDITION" != edb && "$PATRONI_RPM_PACKAGE" != edb-patroni ) || -z "${PATRONI_WHEEL_DIR:-${PATRONI_SOURCE:-}}" ]] \
+    || die 'EDB deployment/vendor Patroni requires the signed RPM repository, not a wheel source' 2
+}
+
 pg_validate_config() {
+  pg_validate_edition_config
   require_name CLUSTER_NAME PG_PRIMARY_HOSTNAME PG_SECONDARY_HOSTNAME PG_OS_USER PG_REPLICATION_USER PATRONI_RESTAPI_USER
   [[ "$PG_PRIMARY_HOSTNAME" != "$PG_SECONDARY_HOSTNAME" ]] || die "PG_PRIMARY_HOSTNAME and PG_SECONDARY_HOSTNAME must differ" 2
   require_ip PG_PRIMARY_IP PG_SECONDARY_IP ETCD_NODE_01_IP ETCD_NODE_02_IP ETCD_NODE_03_IP HAPROXY_NODE_01_IP HAPROXY_NODE_02_IP
@@ -32,7 +60,17 @@ pg_validate_config() {
 }
 
 # ---------------------------------------------------------------- helpers
-pg_bin_version() { "$PG_BIN_DIR/postgres" --version 2>/dev/null | awk '{print $3}'; }
+pg_server_binary() {
+  if [[ "${PG_EDITION:-}" == edb || ( -z "${PG_EDITION:-}" && "$PG_BIN_DIR" == /usr/edb/as*/bin ) ]]; then
+    printf '%s/edb-postgres\n' "$PG_BIN_DIR"
+  else printf '%s/postgres\n' "$PG_BIN_DIR"; fi
+}
+pg_bin_version() { "$(pg_server_binary)" --version 2>/dev/null | awk '{print $3}'; }
+pg_require_version() { # OBSERVED_VERSION (no installation or filesystem changes)
+  [[ "${1%%.*}" == "$PG_VERSION" ]] || die "PostgreSQL version $1 does not match major $PG_VERSION; refusing replacement" 3
+  [[ -z "${PG_EXACT_VERSION:-}" || "$1" == "$PG_EXACT_VERSION" ]] \
+    || die "PostgreSQL version $1 does not match PG_EXACT_VERSION=$PG_EXACT_VERSION; maintenance approval required" 3
+}
 pg_data_initialized() { [[ -f "$PG_DATA_DIR/PG_VERSION" ]]; }
 dir_empty() { [[ ! -d "$1" || -z "$(ls -A "$1")" ]]; }
 pg_local_sysid() { "$PG_BIN_DIR/pg_controldata" "$PG_DATA_DIR" | awk -F: '/Database system identifier/ {gsub(/ /, "", $2); print $2}'; }
@@ -126,13 +164,13 @@ dcs_leader_key() { dcs_get "/service/$CLUSTER_NAME/leader"; }
 pg_report_existing_installations() {
   local f found=0
   log_info "Checking for installed PostgreSQL software"
-  for f in /usr/pgsql-*/bin/postgres /usr/local/pgsql/bin/postgres /opt/postgresql/*/bin/postgres "$PG_BIN_DIR/postgres"; do
+  for f in /usr/pgsql-*/bin/postgres /usr/local/pgsql/bin/postgres /opt/postgresql/*/bin/postgres /usr/edb/as*/bin/edb-postgres "$(pg_server_binary)"; do
     if [[ -x "$f" ]]; then
       log_info "  found: $f ($("$f" --version 2>/dev/null || echo 'version unknown'))"
       found=1
     fi
   done
-  rpm -qa 'postgresql*' --qf '  installed package: %{NAME}-%{VERSION}\n' | sort -u
+  rpm -qa 'postgresql*' 'edb-as*' --qf '  installed package: %{NAME}-%{VERSION}\n' | sort -u
   [[ $found == 1 ]] || log_info "  no PostgreSQL server binaries found"
 }
 
@@ -172,34 +210,222 @@ pg_detect_source() {
   PG_SOURCE_DIR="$p"
 }
 
-pg_disable_package_service() {
-  if systemctl list-unit-files "postgresql-${PG_VERSION}.service" >/dev/null 2>&1; then
-    systemctl disable --now "postgresql-${PG_VERSION}.service" >/dev/null 2>&1 || true
-    log_info "Disabled postgresql-${PG_VERSION}.service - PostgreSQL is started and stopped by Patroni only"
+pg_package_service() {
+  if [[ "$PG_EDITION" == edb ]]; then echo "edb-as-${PG_VERSION}.service"
+  else echo "postgresql-${PG_VERSION}.service"; fi
+}
+
+pg_guard_package_service() {
+  local unit
+  unit="$(pg_package_service)"
+  ! systemctl is-active --quiet "$unit" || die "Package service $unit is active; refusing automatic adoption or stop" 3
+}
+
+pg_guard_fresh_install() {
+  pg_guard_package_service
+  # A directly started server may have no systemd unit. Never stop or replace it.
+  local processes
+  processes="$(ps -eo stat=,comm=)" || die 'Cannot inspect running database processes' 3
+  if awk '$1 !~ /^Z/ && ($2 == "postgres" || $2 == "edb-postgres" || $2 == "postmaster") {found=1} END {exit !found}' <<< "$processes"; then
+    die 'A PostgreSQL server is running; fresh software installation requires an idle host' 3
   fi
 }
 
+pg_disable_package_service() {
+  local unit owner expected
+  unit="$(pg_package_service)"
+  expected="postgresql${PG_VERSION}-server"
+  [[ "$PG_EDITION" != edb ]] || expected="edb-as${PG_VERSION}-server-core"
+  [[ -f "/usr/lib/systemd/system/$unit" ]] || die "Package-owned service $unit is missing" 2
+  owner="$(rpm -qf --qf '%{NAME}' "/usr/lib/systemd/system/$unit")" || die "Cannot identify owner of $unit" 2
+  [[ "$owner" == "$expected" ]] || die "Unexpected package owner for $unit" 3
+  pg_guard_package_service
+  # Deliberately no --now: a live unmanaged database must never be stopped here.
+  systemctl disable "$unit" >/dev/null
+  log_info "Disabled $unit - PostgreSQL is started and stopped by Patroni only"
+}
+
+# Resolve every package to one common EVRA before changing module/package state.
+# No repository/key/credential setup is attempted. Ambiguous builds fail closed.
+pg_edb_repository_plan() {
+  local installed name version release arch epoch rows extra selected_evr=''
+  local suffixes=(server server-core server-client server-libs server-contrib server-docs server-plperl server-plpython3 server-pltcl)
+  local suffix spec evr
+  PG_EDB_SPECS=(); PG_EDB_NAMES=(); PG_EDB_EXCLUDES=()
+  [[ "$OS_MAJOR" == 9 && "$ARCH" == x86_64 ]] || die 'EDB repository support is limited to EL9 x86_64' 2
+  installed="$(LC_ALL=C rpm -qa --qf '%{NAME}|%{VERSION}|%{RELEASE}|%{ARCH}|%{EPOCHNUM}\n')" \
+    || die 'Cannot inspect installed RPM database' 2
+  for suffix in "${suffixes[@]}"; do
+    name="edb-as${PG_VERSION}-$suffix"
+    rows="$(LC_ALL=C dnf -q repoquery --available --qf '%{name}|%{version}|%{release}|%{arch}|%{epoch}' "$name-$PG_EXACT_VERSION")" \
+      || die "Cannot resolve pinned EDB package $name from configured repositories" 2
+    rows="$(sort -u <<< "$rows")"
+    [[ -n "$rows" && "$rows" != *$'\n'* ]] || die "Expected one repository build for $name-$PG_EXACT_VERSION; pin the approved mirror to one build" 2
+    IFS='|' read -r spec version release arch epoch extra <<< "$rows"
+    [[ "$spec" == "$name" && "$version" == "$PG_EXACT_VERSION" && "$arch" == "$ARCH" && "$release" =~ \.el9([._]|$) && "$epoch" =~ ^[0-9]+$ && -z "$extra" ]] \
+      || die "Repository metadata does not match pinned EL9 EDB package $name" 2
+    evr="$version|$release|$arch|$epoch"
+    [[ -z "$selected_evr" || "$selected_evr" == "$evr" ]] || die 'EDB RPM set has mixed version/release/architecture/epoch' 2
+    selected_evr="$evr"
+    PG_EDB_NAMES+=("$name")
+    PG_EDB_SPECS+=("$name-$epoch:$version-$release.$arch")
+  done
+  while IFS='|' read -r name version release arch epoch; do
+    [[ -n "$name" ]] || continue
+    if [[ "$name" =~ ^postgresql([0-9]+)?($|-) ]]; then
+      die "Community PostgreSQL package $name conflicts with a fresh EDB install" 3
+    elif [[ "$name" == edb-as* ]]; then
+      [[ " ${PG_EDB_NAMES[*]} " == *" $name "* && "$version|$release|$arch|$epoch" == "$selected_evr" ]] \
+        || die "Installed EDB package $name conflicts with the pinned RPM set; no upgrades/downgrades are allowed" 3
+    else
+      # Do not let the dependency solver upgrade unrelated installed software.
+      PG_EDB_EXCLUDES+=("--exclude=$name")
+    fi
+  done <<< "$installed"
+  PG_EDB_EVR="$selected_evr"
+}
+
+pg_verify_edb_rpms() {
+  local installed name version release arch epoch evr='' suffix owner
+  local -A seen=()
+  local suffixes=(server server-core server-client server-libs server-contrib server-docs server-plperl server-plpython3 server-pltcl)
+  installed="$(rpm -qa --qf '%{NAME}|%{VERSION}|%{RELEASE}|%{ARCH}|%{EPOCHNUM}\n')" || die 'Cannot inspect installed RPM database' 2
+  while IFS='|' read -r name version release arch epoch; do
+    if [[ "$name" =~ ^postgresql([0-9]+)?($|-) ]]; then
+      die "Community PostgreSQL package $name conflicts with EDB" 3
+    elif [[ "$name" == edb-as* ]]; then
+      [[ "$name" == "edb-as${PG_VERSION}-"* && "$version" == "$PG_EXACT_VERSION" && "$arch" == x86_64 && "$release" =~ \.el9([._]|$) && "$epoch" =~ ^[0-9]+$ ]] \
+        || die "Installed EDB RPM $name does not match the requested exact EL9 build" 3
+      [[ -z "$evr" || "$evr" == "$version|$release|$arch|$epoch" ]] || die 'Installed EDB RPMs have mixed builds' 3
+      [[ -z "${seen[$name]:-}" ]] || die "Multiple installed builds of $name" 3
+      evr="$version|$release|$arch|$epoch"; seen["$name"]=1
+    fi
+  done <<< "$installed"
+  for suffix in "${suffixes[@]}"; do
+    [[ -n "${seen[edb-as${PG_VERSION}-$suffix]:-}" ]] || die "Installed EDB RPM set is incomplete: missing server component $suffix" 3
+  done
+  owner="$(rpm -qf --qf '%{NAME}' "$(pg_server_binary)")" || die 'EDB server executable is not RPM-owned' 3
+  [[ "$owner" == "edb-as${PG_VERSION}-server-core" ]] || die 'Unexpected EDB server executable owner' 3
+}
+
+pg_install_edb_repository() {
+  pg_validate_edition_config
+  pg_guard_fresh_install
+  pg_edb_repository_plan
+  dnf -y --setopt=gpgcheck=1 --setopt='*.gpgcheck=1' --setopt=localpkg_gpgcheck=1 \
+    --setopt=obsoletes=0 --setopt=install_weak_deps=0 \
+    "${PG_EDB_EXCLUDES[@]}" install "${PG_EDB_SPECS[@]}" \
+    || die 'Signed EDB RPM transaction failed; check the preconfigured approved repository' 1
+  local name installed
+  for name in "${PG_EDB_NAMES[@]}"; do
+    installed="$(rpm -q --qf '%{VERSION}|%{RELEASE}|%{ARCH}|%{EPOCHNUM}' "$name")" || die "EDB package $name is missing" 1
+    [[ "$installed" == "$PG_EDB_EVR" ]] || die "Installed EDB package $name differs from the selected exact build" 1
+  done
+  pg_verify_edb_rpms
+  pg_require_version "$(pg_bin_version)"
+  pg_disable_package_service
+}
+
 pg_install_from_repository() {
+  pg_validate_edition_config
+  if [[ "$PG_EDITION" == edb ]]; then pg_install_edb_repository; return; fi
+  pg_guard_fresh_install
+  local installed name version packages=()
+  if [[ -n "$PG_EXACT_VERSION" ]]; then
+    installed="$(rpm -qa --qf '%{NAME}|%{VERSION}\n')" || die 'Cannot inspect installed RPM database' 2
+    while IFS='|' read -r name version; do
+      if [[ "$name" =~ ^postgresql([0-9]+)?($|-) ]]; then
+        [[ ( "$name" == "postgresql$PG_VERSION" || "$name" == "postgresql$PG_VERSION-"* ) && "$version" == "$PG_EXACT_VERSION" ]] \
+          || die "Installed $name conflicts with PG_EXACT_VERSION; no automatic upgrade/downgrade" 3
+      fi
+    done <<< "$installed"
+    for name in "postgresql$PG_VERSION" "postgresql$PG_VERSION-libs" "postgresql$PG_VERSION-server" "postgresql$PG_VERSION-contrib"; do
+      packages+=("$name-$PG_EXACT_VERSION")
+    done
+  fi
   if ! dnf -q list "postgresql${PG_VERSION}-server" >/dev/null 2>&1; then
+    [[ "${YUM_ONLY:-no}" != yes ]] || die "Approved YUM/DNF repositories do not provide postgresql${PG_VERSION}-server; configure an approved repository or supply media" 2
     log_info "Adding the PostgreSQL (PGDG) repository"
     dnf -y install "https://download.postgresql.org/pub/repos/yum/reporpms/EL-${OS_MAJOR}-${ARCH}/pgdg-redhat-repo-latest.noarch.rpm"
   fi
   [[ "$OS_MAJOR" == 10 ]] || dnf -qy module disable postgresql
-  pkg_install "postgresql${PG_VERSION}-server" "postgresql${PG_VERSION}-contrib"
+  if [[ -n "$PG_EXACT_VERSION" ]]; then
+    dnf -y --setopt=gpgcheck=1 --setopt='*.gpgcheck=1' --setopt=localpkg_gpgcheck=1 install "${packages[@]}"
+  else
+    pkg_install "postgresql${PG_VERSION}-server" "postgresql${PG_VERSION}-contrib"
+  fi
   pg_disable_package_service
 }
 
+# Validate the exact local transaction before even changing dnf module state.
+# Filenames are not evidence of package identity; trust rpm metadata and signatures.
+pg_validate_rpm_set() {
+  local f meta name version release arch epoch extra sig core_evr='' evr installed
+  local -A selected=() core=()
+  (( $# > 0 )) || die 'No PostgreSQL RPMs selected' 2
+  command -v rpm >/dev/null 2>&1 || die 'rpm is required to validate local packages' 2
+  for f in "$@"; do
+    [[ -f "$f" && ! -L "$f" ]] || die "Not a regular, non-symlink RPM: $f" 2
+    meta="$(LC_ALL=C rpm -qp --qf '%{NAME}|%{VERSION}|%{RELEASE}|%{ARCH}|%{EPOCHNUM}\n' -- "$f")" \
+      || die "Cannot read RPM metadata: $f" 2
+    [[ "$meta" != *$'\n'* ]] || die "Multiple metadata records in $f" 2
+    IFS='|' read -r name version release arch epoch extra <<< "$meta"
+    [[ -n "$name" && -n "$version" && -n "$release" && "$epoch" =~ ^[0-9]+$ && -z "$extra" ]] \
+      || die "Incomplete RPM metadata: $f" 2
+    [[ "$arch" == x86_64 ]] || die "RPM $name has architecture $arch; expected x86_64" 2
+    if [[ "$OS_MAJOR" == 9 ]]; then
+      [[ "$release" =~ \.(el|rhel)9([._]|$) ]] || die "RPM $name release '$release' is not EL9" 2
+    fi
+    sig="$(LC_ALL=C rpm --checksig --verbose -- "$f" 2>&1)" || die "RPM signature verification failed: $f ($sig)" 2
+    if grep -Eiq 'NOKEY|NOT OK|NOTTRUSTED|BAD|UNSIGNED|UNKNOWN' <<< "$sig" \
+        || ! grep -Eq '^[[:space:]]+.*Signature.*: OK$' <<< "$sig"; then
+      die "RPM requires a valid signature from an already trusted key: $f ($sig)" 2
+    fi
+    evr="$epoch|$version|$release|$arch"
+    [[ -z "${selected[$name]+present}" ]] || die "Duplicate RPM package $name" 2
+    selected["$name"]="$evr"
+    if [[ "$name" =~ ^postgresql([0-9]+)?($|-) ]]; then
+      [[ ( "$name" == "postgresql$PG_VERSION" || "$name" == "postgresql$PG_VERSION-"* ) && "${version%%.*}" == "$PG_VERSION" ]] \
+        || die "RPM $name version $version does not match PG_VERSION=$PG_VERSION" 2
+      pg_require_version "$version"
+      [[ -z "$core_evr" || "$core_evr" == "$evr" ]] || die 'Selected PostgreSQL RPMs have mixed version/release/epoch' 2
+      core_evr="$evr"; core["$name"]=1
+    fi
+  done
+  for name in "postgresql$PG_VERSION" "postgresql$PG_VERSION-libs" "postgresql$PG_VERSION-server"; do
+    [[ -n "${core[$name]+present}" ]] || die "Missing required RPM: $name" 2
+  done
+  # Query the database once; a query failure must not look like 'not installed'.
+  installed="$(LC_ALL=C rpm -qa --qf '%{NAME}|%{VERSION}|%{RELEASE}|%{ARCH}|%{EPOCHNUM}\n')" \
+    || die 'Cannot inspect installed RPM versions' 2
+  while IFS='|' read -r name version release arch epoch; do
+    [[ -n "$name" ]] || continue
+    evr="$epoch|$version|$release|$arch"
+    if [[ -n "${selected[$name]+present}" && "${selected[$name]}" != "$evr" ]]; then
+      die "Installed RPM $name ($version-$release.$arch) conflicts with selected package; use a separate maintenance operation" 3
+    fi
+    if [[ "$name" =~ ^postgresql([0-9]+)?($|-) ]]; then
+      [[ ( "$name" == "postgresql$PG_VERSION" || "$name" == "postgresql$PG_VERSION-"* ) && "$evr" == "$core_evr" ]] \
+        || die "Installed PostgreSQL RPM $name ($version-$release.$arch) conflicts with selected version/release" 3
+    fi
+  done <<< "$installed"
+}
+
 pg_install_from_rpms() {
+  pg_validate_edition_config
+  pg_guard_fresh_install
+  local packages=("$PG_SOURCE_DIR"/*.rpm)
+  pg_validate_rpm_set "${packages[@]}"
   log_info "Installing PostgreSQL RPM packages from $PG_SOURCE_DIR"
   [[ "$OS_MAJOR" == 10 ]] || dnf -qy module disable postgresql
-  dnf -y install "$PG_SOURCE_DIR"/*.rpm
+  dnf -y --setopt=localpkg_gpgcheck=1 install "${packages[@]}"
   pg_disable_package_service
 }
 
 pg_install_from_source() {
   local version build
   version="$(sed -n "s/^PACKAGE_VERSION='\([^']*\)'.*/\1/p" "$PG_SOURCE_DIR/configure")"
-  [[ "${version%%.*}" == "$PG_VERSION" ]] || die "Source code is PostgreSQL '$version', but PG_VERSION=$PG_VERSION" 2
+  pg_require_version "$version"
   log_info "Building PostgreSQL $version from source ($PG_SOURCE_DIR)"
   pkg_install gcc make pkgconf-pkg-config readline-devel zlib-devel openssl-devel libicu-devel
   install -d -m 0700 /var/lib/pgha-work
@@ -217,6 +443,9 @@ pg_install_from_source() {
 
 pg_install_from_binaries() {
   [[ "$PG_BIN_DIR" == "$PG_INSTALL_PREFIX/bin" ]] || die "For prebuilt binaries PG_BIN_DIR must be PG_INSTALL_PREFIX/bin ($PG_INSTALL_PREFIX/bin)" 2
+  local version
+  version="$("$PG_SOURCE_DIR/bin/postgres" --version | awk '{print $3}')" || die 'Cannot inspect supplied PostgreSQL binary version' 2
+  pg_require_version "$version"
   log_info "Installing the provided PostgreSQL binaries from $PG_SOURCE_DIR into $PG_INSTALL_PREFIX (nothing is downloaded)"
   install -d -m 0755 "$PG_INSTALL_PREFIX"
   cp -a "$PG_SOURCE_DIR/." "$PG_INSTALL_PREFIX/"
@@ -248,35 +477,64 @@ pg_install_missing_libraries() {
 }
 
 pg_verify_binaries() {
-  local b missing
-  for b in postgres initdb pg_ctl pg_controldata pg_basebackup pg_rewind psql; do
-    [[ -x "$PG_BIN_DIR/$b" ]] || die "$PG_BIN_DIR/$b is missing. Check PG_BIN_DIR (packages install to /usr/pgsql-$PG_VERSION/bin)" 1
+  local b missing server
+  server="$(pg_server_binary)"
+  for b in "${server##*/}" initdb pg_ctl pg_controldata pg_basebackup pg_rewind psql; do
+    [[ -x "$PG_BIN_DIR/$b" ]] || die "$PG_BIN_DIR/$b is missing. Check PG_BIN_DIR and PG_EDITION" 1
     missing="$( { ldd "$PG_BIN_DIR/$b" 2>/dev/null || true; } | awk '/not found/ {print $1}' | paste -sd' ' -)"
     [[ -z "$missing" ]] || die "$PG_BIN_DIR/$b cannot run - missing shared libraries: $missing" 1
   done
-  [[ "$(pg_bin_version | cut -d. -f1)" == "$PG_VERSION" ]] || die "$PG_BIN_DIR/postgres is version $(pg_bin_version), expected major $PG_VERSION" 1
-  log_ok "PostgreSQL binaries verified: $("$PG_BIN_DIR/postgres" --version) in $PG_BIN_DIR"
+  pg_require_version "$(pg_bin_version)"
+  log_ok "PostgreSQL binaries verified: $("$server" --version) in $PG_BIN_DIR"
 }
 
 # Creates the data and WAL directories (owner PG_OS_USER, mode 0700). Existing content is never changed.
 pg_prepare_directories() {
-  local d owner
+  local d owner parent entries wal_target initialized=0
+  # Complete ALL checks before install/chown/chmod. Reject symlinked ancestors too:
+  # testing only -L on the final component can still redirect changes elsewhere.
   for d in "$PG_DATA_DIR" "$PG_WAL_DIR"; do
-    if [[ -d "$d" ]] && ! dir_empty "$d"; then
+    [[ "$d" == /* && "$d" != / && "$d" == "$(realpath -ms -- "$d")" ]] \
+      || die "Data/WAL path must be absolute, canonical and not root: $d" 3
+    parent="$d"
+    while [[ "$parent" != / ]]; do
+      [[ ! -L "$parent" ]] || die "Refusing symlinked data/WAL path component: $parent" 3
+      [[ ! -e "$parent" || -d "$parent" ]] || die "Data/WAL path component is not a directory: $parent" 3
+      parent="$(dirname -- "$parent")"
+    done
+    if [[ -d "$d" ]]; then
+      entries="$(ls -A -- "$d")" || die "Cannot inspect directory $d" 3
+      [[ -n "$entries" ]] || continue
       owner="$(stat -c %U "$d")"
       [[ "$owner" == "$PG_OS_USER" ]] || die "$d is not empty and is owned by '$owner' (expected $PG_OS_USER). Investigate before continuing." 3
+    fi
+  done
+  [[ "$PG_WAL_DIR/" != "$PG_DATA_DIR/"* && "$PG_DATA_DIR/" != "$PG_WAL_DIR/"* ]] \
+    || die 'Data and WAL directories must be separate, non-nested paths' 3
+  [[ ! -L "$PG_DATA_DIR/PG_VERSION" ]] || die 'Refusing a symlinked PG_VERSION file' 3
+  if pg_data_initialized; then
+    initialized=1
+    [[ "$(cat "$PG_DATA_DIR/PG_VERSION")" == "$PG_VERSION" ]] || die "$PG_DATA_DIR contains a PostgreSQL $(cat "$PG_DATA_DIR/PG_VERSION") cluster, but PG_VERSION=$PG_VERSION" 3
+    # A configured external WAL path must belong to this cluster. Never create an
+    # empty replacement for a missing WAL volume, or adopt another cluster's WAL.
+    [[ -L "$PG_DATA_DIR/pg_wal" && -d "$PG_WAL_DIR" ]] || die 'Existing cluster must link pg_wal to its existing configured WAL directory' 3
+    wal_target="$(realpath -e -- "$PG_DATA_DIR/pg_wal")" || die 'Cannot resolve existing pg_wal link' 3
+    [[ "$wal_target" == "$PG_WAL_DIR" ]] || die "Existing pg_wal points to $wal_target, not $PG_WAL_DIR" 3
+    ! dir_empty "$PG_WAL_DIR" || die 'Existing cluster WAL directory is empty; investigate before continuing' 3
+    log_warn "$PG_DATA_DIR contains an existing PostgreSQL $PG_VERSION database cluster (system id $(pg_local_sysid)) - it will be preserved"
+  elif ! dir_empty "$PG_DATA_DIR"; then
+    die "$PG_DATA_DIR is not empty but is not a PostgreSQL data directory. Investigate before continuing." 3
+  elif ! dir_empty "$PG_WAL_DIR"; then
+    die "$PG_WAL_DIR is not empty without an initialized data directory; refusing to reuse WAL" 3
+  fi
+  for d in "$PG_DATA_DIR" "$PG_WAL_DIR"; do
+    if (( initialized )); then
       log_warn "$d already contains data - left untouched"
     else
       install -d -m 0700 -o "$PG_OS_USER" -g "$PG_OS_USER" "$d"
       log_ok "Directory ready (empty, owner $PG_OS_USER, mode 0700): $d"
     fi
   done
-  if pg_data_initialized; then
-    [[ "$(cat "$PG_DATA_DIR/PG_VERSION")" == "$PG_VERSION" ]] || die "$PG_DATA_DIR contains a PostgreSQL $(cat "$PG_DATA_DIR/PG_VERSION") cluster, but PG_VERSION=$PG_VERSION" 3
-    log_warn "$PG_DATA_DIR contains an existing PostgreSQL $PG_VERSION database cluster (system id $(pg_local_sysid)) - it will be preserved"
-  elif ! dir_empty "$PG_DATA_DIR"; then
-    die "$PG_DATA_DIR is not empty but is not a PostgreSQL data directory. Investigate before continuing." 3
-  fi
 }
 
 # The directories of a deployed member are fixed: a changed PG_BIN_DIR / PG_DATA_DIR / PG_WAL_DIR
@@ -292,15 +550,21 @@ pg_check_deployed_paths() {
 }
 
 pg_install() {
+  pg_validate_edition_config
   pg_check_deployed_paths
+  pg_guard_package_service
+  patroni_guard_vendor_units
   pg_report_existing_installations
-  if [[ -x "$PG_BIN_DIR/postgres" ]]; then
-    [[ "$(pg_bin_version | cut -d. -f1)" == "$PG_VERSION" ]] || die "PostgreSQL $(pg_bin_version) is installed in $PG_BIN_DIR, but PG_VERSION=$PG_VERSION. An existing installation is never replaced." 3
+  if [[ -x "$(pg_server_binary)" ]]; then
+    pg_require_version "$(pg_bin_version)"
+    [[ "$PG_EDITION" != edb ]] || pg_verify_edb_rpms
     log_ok "PostgreSQL $(pg_bin_version) is already installed in $PG_BIN_DIR - software installation skipped"
   else
+    [[ "${PG_INSTALLED_BOTH:-no}" != yes ]] || die "PG_INSTALLED_BOTH=yes but $(pg_server_binary) is missing; refusing download or installation" 3
+    pg_guard_fresh_install
     pg_detect_source
     log_info "Installation method: $PG_SOURCE_TYPE ${PG_SOURCE_PATH:+(from $PG_SOURCE_PATH)}"
-    if [[ "$PG_SOURCE_TYPE" == repository || "$PG_SOURCE_TYPE" == rpm ]] && [[ "$PG_BIN_DIR" != "/usr/pgsql-$PG_VERSION/bin" ]]; then
+    if [[ "$PG_EDITION" == community && ( "$PG_SOURCE_TYPE" == repository || "$PG_SOURCE_TYPE" == rpm ) && "$PG_BIN_DIR" != "/usr/pgsql-$PG_VERSION/bin" ]]; then
       die "PostgreSQL is not installed in $PG_BIN_DIR (PG_BIN_DIR). RPM packages install only into /usr/pgsql-$PG_VERSION/bin - install PostgreSQL into $PG_BIN_DIR first, or provide binaries or source code (PG_SOURCE)" 2
     fi
     case "$PG_SOURCE_TYPE" in
@@ -322,7 +586,7 @@ pg_install() {
 # ---------------------------------------------------------------- PostgreSQL configuration
 pg_configure() {
   local role="$1" hba=host changed=0 f
-  [[ -x "$PG_BIN_DIR/postgres" ]] || die "PostgreSQL is not installed in $PG_BIN_DIR (installation step incomplete)" 2
+  [[ -x "$(pg_server_binary)" ]] || die "PostgreSQL is not installed in $PG_BIN_DIR (installation step incomplete)" 2
   id "$PG_OS_USER" >/dev/null 2>&1 || die "OS user $PG_OS_USER does not exist (installation step incomplete)" 2
   pg_check_deployed_paths
   pg_prepare_directories
@@ -423,23 +687,100 @@ EOF
 }
 
 # ---------------------------------------------------------------- Patroni installation
-patroni_install() {
-  local py=python3
-  if [[ "$OS_MAJOR" == 8 ]]; then
-    py=python3.11
-    pkg_install python3.11 python3.11-pip
-  else
-    pkg_install python3 python3-pip
+patroni_guard_vendor_units() {
+  local unit listing='' installed
+  # A running unit not generated by this installer must never be shadowed.
+  if systemctl is-active --quiet patroni.service; then
+    [[ "$(systemctl show -p FragmentPath --value patroni.service)" == /etc/systemd/system/patroni.service ]] \
+      || die 'A vendor/unmanaged Patroni unit is active; refusing to shadow it' 3
+    grep -qxF 'Description=Patroni - PostgreSQL high availability (pgha)' /etc/systemd/system/patroni.service 2>/dev/null \
+      || die 'An unmanaged Patroni service is active; refusing to replace its unit' 3
   fi
-  "$py" -c 'import sys; sys.exit(0 if sys.version_info >= (3, 8) else 1)' || die "$py is older than 3.8" 1
+  installed="$(rpm -qa --qf '%{NAME}\n')" || die 'Cannot inspect vendor Patroni installation state' 2
+  if grep -qxF edb-patroni <<< "$installed"; then
+    listing="$(rpm -ql edb-patroni)" || die 'Cannot inspect vendor Patroni units' 2
+    while IFS= read -r unit; do
+      [[ "$unit" == /usr/lib/systemd/system/*.service ]] || continue
+      unit="${unit##*/}"
+      [[ "$unit" != patroni.service ]] || continue # checked above, including a managed override
+      ! systemctl is-active --quiet "$unit" || die "Vendor unit $unit is active; refusing service changes" 3
+    done <<< "$listing"
+  fi
+}
+
+patroni_rpm_entrypoint() { # COMMAND
+  # The vendor package has wrappers as well as an internal venv. Prefer the
+  # package-owned wrapper; the common link helper verifies ownership again.
+  if [[ "$PATRONI_RPM_PACKAGE" == edb-patroni && -x "/usr/bin/$1" ]] \
+      && [[ "$(rpm -qf --qf '%{NAME}' "/usr/bin/$1")" == edb-patroni ]]; then
+    printf '/usr/bin/%s\n' "$1"
+  else pkg_find_executable "$PATRONI_RPM_PACKAGE" "$1"; fi
+}
+
+patroni_verify_rpm_python() {
+  if [[ "$PATRONI_RPM_PACKAGE" == edb-patroni ]]; then
+    local py=/opt/edb/patroni/venv/bin/python3
+    [[ -x "$py" ]] || die 'Vendor Patroni virtual-environment interpreter is missing' 2
+    "$py" -c 'import sys; assert sys.prefix == "/opt/edb/patroni/venv"; import patroni.dcs.etcd3, psycopg2' \
+      || die 'Vendor Patroni interpreter/dependencies are incomplete (no system Python or pip fallback)' 2
+  else
+    python3 -c 'import patroni.dcs.etcd3, psycopg2' || die 'Repository Patroni dependencies are incomplete' 2
+  fi
+}
+
+# Unlike the legacy helper, force signatures on every enabled repository as
+# well as the main DNF configuration, and exclude installed dependencies from
+# replacement. No repository URL or key is installed by this path.
+patroni_install_vendor_rpm() {
+  local installed name version excludes=() have=''
+  installed="$(rpm -qa --qf '%{NAME}|%{VERSION}\n')" || die 'Cannot inspect installed Patroni RPMs' 2
+  while IFS='|' read -r name version; do
+    [[ -n "$name" ]] || continue
+    case "$name" in
+      patroni|patroni-*) die 'Community Patroni RPM conflicts with edb-patroni; automatic replacement is forbidden' 3 ;;
+      edb-patroni)
+        [[ -z "$have" && "$version" == "$PATRONI_VERSION" ]] || die 'Installed vendor Patroni version conflicts with the requested version' 3
+        have="$version" ;;
+      *) excludes+=("--exclude=$name") ;;
+    esac
+  done <<< "$installed"
+  [[ -z "$have" ]] || return 0
+  dnf -y --setopt=gpgcheck=1 --setopt='*.gpgcheck=1' --setopt=localpkg_gpgcheck=1 \
+    --setopt=obsoletes=0 --setopt=install_weak_deps=0 "${excludes[@]}" install "edb-patroni-$PATRONI_VERSION" \
+    || die 'Signed vendor Patroni transaction failed; no pip/system Python fallback is permitted' 1
+  [[ "$(rpm -q --qf '%{VERSION}' edb-patroni)" == "$PATRONI_VERSION" ]] || die 'Installed vendor Patroni RPM version mismatch' 1
+}
+
+patroni_install() {
+  pg_validate_edition_config
+  patroni_guard_vendor_units
+  local py=python3 rpm_mode=no entry source_binary installed
+  if [[ "$PG_EDITION" == edb || "$PATRONI_RPM_PACKAGE" == edb-patroni || ( "${YUM_ONLY:-no}" == yes && -z "${PATRONI_WHEEL_DIR:-}" ) ]]; then rpm_mode=yes; fi
   id "$PG_OS_USER" >/dev/null 2>&1 || die "OS user $PG_OS_USER does not exist (installation step incomplete)" 2
 
   if [[ -x "$PATRONI_INSTALL_DIR/bin/patroni" ]]; then
-    local installed
     installed="$("$PATRONI_INSTALL_DIR/bin/patroni" --version | awk '{print $2}')"
     [[ "$installed" == "$PATRONI_VERSION" ]] || die "Patroni $installed is installed but PATRONI_VERSION=$PATRONI_VERSION. Upgrading Patroni is a maintenance operation and is not done by this script" 3
     log_ok "Patroni $installed is already installed in $PATRONI_INSTALL_DIR"
+  elif [[ "$rpm_mode" == yes ]]; then
+    # edb-patroni supplies its Python 3.12 venv and psycopg2; do not install/import
+    # system Python packages for the vendor path.
+    if [[ "$PATRONI_RPM_PACKAGE" == edb-patroni ]]; then patroni_install_vendor_rpm
+    else pkg_install_exact "$PATRONI_RPM_PACKAGE" "$PATRONI_VERSION"; fi
+    patroni_guard_vendor_units
+    [[ "$PATRONI_RPM_PACKAGE" == edb-patroni ]] || pkg_install python3-etcd python3-psycopg2
+    patroni_verify_rpm_python
+    for entry in patroni patronictl; do
+      source_binary="$(patroni_rpm_entrypoint "$entry")" || die "Cannot locate $entry in approved Patroni package" 2
+      pkg_link_executable "$PATRONI_RPM_PACKAGE" "$source_binary" "$PATRONI_INSTALL_DIR/bin/$entry"
+    done
+    [[ "$("$PATRONI_INSTALL_DIR/bin/patroni" --version | awk '{print $2}')" == "$PATRONI_VERSION" ]] || die 'Repository Patroni binary version mismatch' 1
   else
+    if [[ "$OS_MAJOR" == 8 ]]; then
+      py=python3.11
+      pkg_install python3.11 python3.11-pip
+    else pkg_install python3 python3-pip; fi
+    "$py" -c 'import sys; sys.exit(0 if sys.version_info >= (3, 8) else 1)' || die "$py is older than 3.8" 1
     [[ -x "$PATRONI_INSTALL_DIR/bin/pip" ]] || "$py" -m venv "$PATRONI_INSTALL_DIR"
     local pip=("$PATRONI_INSTALL_DIR/bin/pip" install --disable-pip-version-check)
     if [[ -n "${PATRONI_WHEEL_DIR:-}" ]]; then
@@ -449,10 +790,19 @@ patroni_install() {
     fi
     "${pip[@]}" "patroni[etcd3,psycopg3]==$PATRONI_VERSION"
   fi
+  if [[ "$PATRONI_RPM_PACKAGE" == edb-patroni ]]; then
+    [[ "$(rpm -q --qf '%{VERSION}' edb-patroni)" == "$PATRONI_VERSION" ]] || die 'Installed vendor Patroni RPM version mismatch' 3
+    patroni_verify_rpm_python
+    for entry in patroni patronictl; do
+      source_binary="$(patroni_rpm_entrypoint "$entry")" || die "Cannot locate vendor $entry" 2
+      pkg_link_executable edb-patroni "$source_binary" "$PATRONI_INSTALL_DIR/bin/$entry"
+    done
+  fi
   "$PATRONI_INSTALL_DIR/bin/patroni" --version
   "$PATRONI_INSTALL_DIR/bin/patronictl" --help >/dev/null
   log_ok "Patroni executables verified in $PATRONI_INSTALL_DIR/bin"
 
+  patroni_guard_vendor_units
   install_content /etc/systemd/system/patroni.service 0644 root:root <<EOF
 [Unit]
 Description=Patroni - PostgreSQL high availability (pgha)
@@ -560,6 +910,8 @@ postgresql:
   connect_address: '$ip:$PG_PORT'
   data_dir: '$PG_DATA_DIR'
   bin_dir: '$PG_BIN_DIR'
+  bin_name:
+    postgres: '$(basename "$(pg_server_binary)")'
   pgpass: '$PATRONI_CONF_DIR/pgpass'
   custom_conf: '$PATRONI_CONF_DIR/postgresql.base.conf'
   use_unix_socket: true
@@ -591,6 +943,23 @@ EOF
   local out rc
   out="$(runuser -u "$PG_OS_USER" -- "$PATRONI_INSTALL_DIR/bin/patroni" --validate-config "$tmp" 2>&1)" && rc=0 || rc=$?
   if (( rc != 0 )); then
+    # Vendor Patroni 4.1.5's CLI validator splits EDB 18.7.0 as legacy major
+    # "18.7", although EDB's real PG_VERSION is "18". Runtime startup uses the
+    # correct major. Permit ONLY this exact diagnostic after independent checks;
+    # do not change PG_VERSION, fake executable output or bypass other errors.
+    if [[ "$PG_EDITION" == edb && "$PG_EXACT_VERSION" == 18.7.0 && "$PATRONI_VERSION" == 4.1.5 && -f "$PG_DATA_DIR/PG_VERSION" ]]; then
+      pg_verify_edb_rpms
+      pg_require_version "$(pg_bin_version)"
+      [[ "$(cat "$PG_DATA_DIR/PG_VERSION")" == 18 && "$(realpath -e "$PG_DATA_DIR/pg_wal")" == "$PG_WAL_DIR" ]] \
+        || die 'EDB data/WAL validation failed; refusing validator compatibility exception' 3
+      "$PG_BIN_DIR/pg_controldata" "$PG_DATA_DIR" >/dev/null \
+        || die 'EDB control data is invalid; refusing validator compatibility exception' 3
+      local edb_diagnostic="postgresql.data_dir $PG_DATA_DIR didn't pass validation: data_dir directory postgresql version (18) doesn't match with 'postgres --version' output (18.7)"
+      if grep -qxF "$edb_diagnostic" <<< "$out"; then
+        out="$(grep -vxF "$edb_diagnostic" <<< "$out" || true)"
+        log_warn 'Known vendor Patroni 4.1.5 EDB18.7.0 CLI major-parser defect: exact RPM/binary, PG_VERSION, control-data and WAL checks passed independently'
+      fi
+    fi
     # On a re-run the ports are used by this node's own running Patroni/PostgreSQL - expected.
     if systemctl is-active --quiet patroni; then out="$(grep -v 'is already in use' <<< "$out" || true)"; fi
     if [[ -n "$out" ]]; then
