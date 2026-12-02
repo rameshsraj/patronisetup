@@ -8,6 +8,9 @@ prod_scripts/pgha.conf.*
 prod_scripts/generated/
 prod_scripts/logs/
 
+# Detailed documentation retained locally; the concise README is the published guide.
+prod_scripts/docs/
+
 # Local Docker simulation and its results - kept locally only
 prod_scripts/simulation/*
 !prod_scripts/simulation/media-inventory-test.sh
