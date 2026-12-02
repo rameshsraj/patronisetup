@@ -1,0 +1,53 @@
+# Adds only the five supporting nodes. Never recreates the existing PG containers.
+name: pgha-adoption
+x-node: &node
+  image: pgha-pgonly-node:rocky9
+  privileged: true
+  cgroup: host
+  tmpfs: ["/run", "/run/lock", "/tmp"]
+  restart: "no"
+  stop_grace_period: 120s
+  volumes:
+    - /sys/fs/cgroup:/sys/fs/cgroup:rw
+    - ../generated/vendor-rpms:/vendor-rpms:ro
+services:
+  etcd-node-01:
+    <<: *node
+    hostname: etcd-node-01
+    volumes:
+      - /sys/fs/cgroup:/sys/fs/cgroup:rw
+      - ../generated/vendor-rpms:/vendor-rpms:ro
+      - etcd01:/var/lib/etcd
+    networks: {pgnet: {ipv4_address: 172.30.82.11}}
+  etcd-node-02:
+    <<: *node
+    hostname: etcd-node-02
+    volumes:
+      - /sys/fs/cgroup:/sys/fs/cgroup:rw
+      - ../generated/vendor-rpms:/vendor-rpms:ro
+      - etcd02:/var/lib/etcd
+    networks: {pgnet: {ipv4_address: 172.30.82.12}}
+  etcd-node-03:
+    <<: *node
+    hostname: etcd-node-03
+    volumes:
+      - /sys/fs/cgroup:/sys/fs/cgroup:rw
+      - ../generated/vendor-rpms:/vendor-rpms:ro
+      - etcd03:/var/lib/etcd
+    networks: {pgnet: {ipv4_address: 172.30.82.13}}
+  haproxy-node-01:
+    <<: *node
+    hostname: haproxy-node-01
+    networks: {pgnet: {ipv4_address: 172.30.82.31}}
+  haproxy-node-02:
+    <<: *node
+    hostname: haproxy-node-02
+    networks: {pgnet: {ipv4_address: 172.30.82.32}}
+networks:
+  pgnet:
+    external: true
+    name: pgha-pgonly_pgnet
+volumes:
+  etcd01:
+  etcd02:
+  etcd03:

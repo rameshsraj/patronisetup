@@ -6,9 +6,13 @@
 # ---- Existing PostgreSQL and software availability (asked first)
 # yes: no PostgreSQL source question or download; actual binaries checked on BOTH servers.
 PG_INSTALLED_BOTH='no'
-# yes implies PG_INSTALLED_BOTH=yes. Requires verified healthy Patroni-managed replication;
+# yes implies PG_INSTALLED_BOTH=yes. Requires verified healthy streaming replication;
 # skips both PostgreSQL/Patroni setup steps and requires the current credentials below.
 PG_REPLICATION_CONFIGURED='no'
+# Empty for an already Patroni-managed pair. For standalone adoption, name the
+# actual owning service and invoke deploy.sh --adopt-existing during maintenance.
+# --yes alone never authorizes adoption. Fence application clients beforehand.
+PG_STANDALONE_SERVICE=''
 # yes: provide individual sources or a shared bundle; no: default to approved YUM/DNF repos.
 BINARIES_AVAILABLE='no'
 # Empty = administration machine. Remote IPv4 requires existing trusted key-based SSH.

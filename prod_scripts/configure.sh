@@ -45,6 +45,7 @@ FIELDS=(
   "#Existing PostgreSQL environment - answers are verified on both servers"
   "PG_INSTALLED_BOTH|yesno|Is PostgreSQL already installed on BOTH primary and standby machines (yes/no)|no"
   "PG_REPLICATION_CONFIGURED|yesno|Is streaming replication already configured between these machines (yes/no)|no"
+  "PG_STANDALONE_SERVICE|optunit|Existing standalone PostgreSQL systemd service (empty if Patroni-managed; adoption requires deploy.sh --adopt-existing)|"
   "#Software availability - asked before server settings"
   "BINARIES_AVAILABLE|yesno|Are software binaries available on the home/administration machine or another server (yes/no)|no"
   "BINARY_SOURCE_HOST|optip|Bundle server IP (empty = this home/administration machine; existing trusted SSH key access required)|"
@@ -207,7 +208,8 @@ default_for() {   # NAME STATIC_DEFAULT
 generated_value() {   # TYPE
   if [[ "$1" == secret && "${PG_REPLICATION_CONFIGURED:-no}" == yes ]]; then
     case "${name:-}" in
-      PG_SUPERUSER_PASSWORD|PG_REPLICATION_PASSWORD|PATRONI_RESTAPI_PASSWORD) return 0 ;;
+      PG_SUPERUSER_PASSWORD|PG_REPLICATION_PASSWORD) return 0 ;;
+      PATRONI_RESTAPI_PASSWORD) [[ -n "${PG_STANDALONE_SERVICE:-}" ]] || return 0 ;;
     esac
   fi
   case "$1" in
@@ -245,6 +247,7 @@ field_problem() {   # NAME TYPE VALUE -> prints a description of the problem
     path)     is_abs_path "$v" || echo "an absolute path without spaces is required" ;;
     optpath)  [[ -z "$v" ]] || is_abs_path "$v" || echo "empty or an absolute path without spaces" ;;
     optip)    [[ -z "$v" ]] || is_ipv4 "$v" || echo "empty or an IPv4 address" ;;
+    optunit)  [[ -z "$v" || "$v" =~ ^[A-Za-z0-9][A-Za-z0-9_.@-]*\.service$ ]] || echo 'empty or an explicit systemd .service name' ;;
     secret)
       if [[ -z "$v" && "${PG_REPLICATION_CONFIGURED:-no}" == yes ]]; then
         echo 'existing replication requires the current credential; it is not generated or rotated'

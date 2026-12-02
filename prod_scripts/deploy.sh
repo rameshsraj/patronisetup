@@ -15,7 +15,10 @@
 #   5. verifies the cluster end-to-end: etcd quorum, Patroni, replication, HAProxy, VIP, SQL via VIP
 # Re-running is safe: completed steps are detected and validated again, data is never re-initialised.
 #
-# Usage: bash deploy.sh [--config FILE] [--yes] [--validate-only]
+# Usage: bash deploy.sh [--config FILE] [--yes] [--validate-only] [--adopt-existing]
+#   --adopt-existing  explicit maintenance authorization to migrate a healthy standalone pair;
+#                     requires PG_REPLICATION_CONFIGURED=yes and PG_STANDALONE_SERVICE.
+#                     Fence application writes first. Never initdb, clone or reset the DCS.
 #   --config FILE     configuration file (default: prod_scripts/pgha.conf, created by configure.sh)
 #   --yes             do not ask for the final confirmation before deploying
 #   --validate-only   stop after the SSH and pre-flight checks (only the SSH key is installed)
@@ -39,11 +42,14 @@ usage() { sed -n '2,/^set /{/^#/s/^# \{0,1\}//p}' "$0"; }
 CONFIG="$HERE/pgha.conf"
 ASSUME_YES=0
 VALIDATE_ONLY=0
+ADOPT_EXISTING=0
+ADOPTION_COMPLETE=0
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --config) CONFIG="${2:?--config requires a file}"; shift 2 ;;
     --yes) ASSUME_YES=1; shift ;;
     --validate-only) VALIDATE_ONLY=1; shift ;;
+    --adopt-existing) ADOPT_EXISTING=1; shift ;;
     -h|--help) usage; exit 0 ;;
     *) die "Unknown argument: $1 (see --help)" 2 ;;
   esac
@@ -149,6 +155,11 @@ load_config() {
   : "${PG_INSTALLED_BOTH:=no}" "${PG_REPLICATION_CONFIGURED:=no}"
   is_yes_no "$PG_INSTALLED_BOTH" && is_yes_no "$PG_REPLICATION_CONFIGURED" || die 'Existing PostgreSQL answers must be yes or no' 2
   [[ "$PG_REPLICATION_CONFIGURED" != yes ]] || PG_INSTALLED_BOTH=yes
+  : "${PG_STANDALONE_SERVICE:=}"
+  if (( ADOPT_EXISTING )); then
+    [[ "$PG_REPLICATION_CONFIGURED" == yes && "$PG_STANDALONE_SERVICE" =~ ^[A-Za-z0-9][A-Za-z0-9_.@-]*\.service$ && "$PG_STANDALONE_SERVICE" != *patroni* ]] \
+      || die 'Adoption requires existing replication and an explicit non-Patroni PG_STANDALONE_SERVICE (.service)' 2
+  fi
   if [[ "$PG_INSTALLED_BOTH" == yes ]]; then
     [[ -z "$PG_SOURCE" ]] || die 'Existing PostgreSQL selected: clear PG_SOURCE with configure.sh; no installation source is used' 2
   fi
@@ -482,12 +493,13 @@ EOF
         # disagree about package identities or the vendor executable.
         printf 'PG_EDITION=edb; PG_VERSION=%s; PG_EXACT_VERSION=%s; PG_BIN_DIR=%s; OS_MAJOR="${VERSION_ID%%%%.*}"; ARCH="$(uname -m)"\n' \
           "$(q "$PG_VERSION")" "$(q "$PG_EXACT_VERSION")" "$(q "$PG_BIN_DIR")"
+        if (( ADOPT_EXISTING )); then printf 'adopt_unit=%s\n' "$(q "$PG_STANDALONE_SERVICE")"; fi
         declare -f pg_server_binary pg_package_service pg_guard_package_service pg_guard_fresh_install \
           pg_edb_repository_plan pg_verify_edb_rpms patroni_guard_vendor_units
         cat <<'EOF'
 if (
   die() { fail "$1"; exit "${2:-1}"; }
-  pg_guard_package_service
+  if [ "${adopt_unit:-}" != "$(pg_package_service)" ]; then pg_guard_package_service; fi
   patroni_guard_vendor_units
   if [ -x "$(pg_server_binary)" ]; then pg_verify_edb_rpms
   else pg_guard_fresh_install; pg_edb_repository_plan; fi
@@ -532,25 +544,66 @@ preflight() {
 
 # Validate actual topology, not a yes/no answer. Roles can legitimately have switched.
 verify_existing_replication() {
-  local node peer out marker sysid role version reference='' primary_count=0 standby_count=0
+  local node peer out marker sysid role version reference='' primary_count=0 standby_count=0 inspection_unit=''
+  if (( ADOPT_EXISTING && ! ADOPTION_COMPLETE )); then inspection_unit="$PG_STANDALONE_SERVICE"; fi
   for node in pg-node-01 pg-node-02; do
     peer="$PG_SECONDARY_IP"; [[ "$node" != pg-node-02 ]] || peer="$PG_PRIMARY_IP"
-    rexec "$node" 'systemctl is-active --quiet patroni' < /dev/null \
-      || die "[$node] Existing replication is not managed by a running Patroni service. Automatic adoption is not supported; no PostgreSQL changes made" 3
-    out="$(rexec "$node" "bash -s -- $(q "$PG_BIN_DIR") $(q "$PG_DATA_DIR") $(q "$PG_WAL_DIR") $(q "$PG_OS_USER") $(q "$PG_PORT") $(q "$peer") $(q "$PG_VERSION")" \
+    if (( ADOPT_EXISTING && ! ADOPTION_COMPLETE )); then
+      rexec "$node" "systemctl is-active --quiet $(q "$PG_STANDALONE_SERVICE") && ! systemctl is-active --quiet patroni && test ! -e $(q "$PATRONI_CONF_DIR/patroni.yml")" < /dev/null \
+        || die "[$node] Adoption requires the declared standalone service active and no existing Patroni configuration; partial migrations need manual inspection" 3
+    else
+      rexec "$node" 'systemctl is-active --quiet patroni' < /dev/null \
+        || die "[$node] Existing replication is standalone. Set PG_STANDALONE_SERVICE and use --adopt-existing during an approved maintenance window; no PostgreSQL changes made" 3
+    fi
+    out="$(rexec "$node" "bash -s -- $(q "$PG_BIN_DIR") $(q "$PG_DATA_DIR") $(q "$PG_WAL_DIR") $(q "$PG_OS_USER") $(q "$PG_PORT") $(q "$peer") $(q "$PG_VERSION") $(q /run/postgresql) $(q "$inspection_unit")" \
       < "$PROD/operations/inspect-existing-postgres.sh")" || die "[$node] Existing replication could not be verified; no PostgreSQL changes made" 3
     [[ "$out" == STATE\|* && "$out" != *$'\n'* ]] || die "[$node] Invalid inspection response" 3
     IFS='|' read -r marker sysid role version <<< "$out"
     [[ "$marker" == STATE ]] || die 'Invalid runtime inspection marker' 3
     [[ -z "$reference" || "$reference" == "$sysid" ]] || die 'PostgreSQL system identifiers differ; refusing deployment' 3
     reference="$sysid"
+    if (( ADOPT_EXISTING )); then
+      [[ "$node:$role" == pg-node-01:primary || "$node:$role" == pg-node-02:standby ]] || die 'Adoption requires the configured initial primary/standby to match actual roles' 3
+    fi
     case "$role" in primary) primary_count=$((primary_count + 1)) ;; standby) standby_count=$((standby_count + 1)) ;; *) die 'Invalid runtime role' 3 ;; esac
     log_ok "[$node] Existing $role, system identifier $sysid, version_num $version: streaming verified"
   done
   [[ "$primary_count" == 1 && "$standby_count" == 1 ]] || die 'Expected exactly one primary and one streaming standby' 3
+  EXISTING_SYSTEM_ID="$reference"
 }
 
 # ---------------------------------------------------------------- 4. distribution and execution
+adopt_existing_pair() {
+  local node checkpoint command
+  # Both checks must pass before installing Patroni or stopping either database.
+  verify_existing_replication
+  for node in pg-node-01 pg-node-02; do
+    command="bash $REMOTE_DIR/operations/adopt-postgres.sh --yes --authorize-adoption check $(q "$EXISTING_SYSTEM_ID") $(q "$PG_STANDALONE_SERVICE")"
+    run_step "$node" 'adoption: check standalone ownership, credentials and empty DCS' "$command"
+  done
+  for node in pg-node-01 pg-node-02; do
+    run_step "$node" 'adoption: install Patroni and preserve original configuration' \
+      "bash $REMOTE_DIR/operations/adopt-postgres.sh --yes --authorize-adoption prepare $(q "$EXISTING_SYSTEM_ID") $(q "$PG_STANDALONE_SERVICE")"
+  done
+  run_step pg-node-01 'adoption: stop standalone primary (applications must be fenced)' \
+    "bash $REMOTE_DIR/operations/adopt-postgres.sh --yes --authorize-adoption stop $(q "$EXISTING_SYSTEM_ID") $(q "$PG_STANDALONE_SERVICE")"
+  checkpoint="$(rexec pg-node-01 "LC_ALL=C $(q "$PG_BIN_DIR/pg_controldata") $(q "$PG_DATA_DIR")" < /dev/null | awk -F: '/Latest checkpoint location/ {gsub(/ /, "", $2); print $2}')"
+  [[ "$checkpoint" =~ ^[0-9A-F]+/[0-9A-F]+$ ]] || die 'Could not read primary shutdown checkpoint; keep applications fenced' 3
+  run_step pg-node-02 'adoption: replay shutdown checkpoint and stop standalone standby' \
+    "bash $REMOTE_DIR/operations/adopt-postgres.sh --yes --authorize-adoption stop $(q "$EXISTING_SYSTEM_ID") $(q "$PG_STANDALONE_SERVICE")" "$checkpoint"
+  for node in pg-node-01 pg-node-02; do
+    run_step "$node" 'adoption: start Patroni against existing database only' \
+      "bash $REMOTE_DIR/operations/adopt-postgres.sh --yes --authorize-adoption start $(q "$EXISTING_SYSTEM_ID") $(q "$PG_STANDALONE_SERVICE")"
+  done
+  ADOPTION_COMPLETE=1
+  verify_existing_replication
+  for node in pg-node-01 pg-node-02; do
+    run_step "$node" 'adoption: validate preserved member and enable failover participation' \
+      "bash $REMOTE_DIR/operations/adopt-postgres.sh --yes --authorize-adoption finish $(q "$EXISTING_SYSTEM_ID") $(q "$PG_STANDALONE_SERVICE")"
+  done
+  SUMMARY+=('ADOPTED existing standalone pair: original system identifier, data/WAL directories and credentials preserved; no initdb or clone')
+}
+
 STEP_NO=0
 # run_step NODE TITLE REMOTE_COMMAND [STDIN_TEXT]
 run_step() {
@@ -565,7 +618,11 @@ run_step() {
   if [[ $rc -ne 0 ]]; then
     log_error "Step $STEP_NO FAILED on $node (exit code $rc): $title"
     log_error "Step log: $log - server logs: /var/log/pgha/ on ${IP_OF[$node]}"
-    log_error "Fix the cause and re-run deploy.sh; completed steps are detected and validated again safely."
+    if (( ADOPT_EXISTING )); then
+      log_error 'Adoption stopped: keep application writes fenced and inspect the saved phase on BOTH PG nodes. Do not reset DCS, clone, or restart standalone services. Partial adoption is not automatically retried.'
+    else
+      log_error "Fix the cause and re-run deploy.sh; completed steps are detected and validated again safely."
+    fi
     exit 1
   fi
 }
@@ -605,7 +662,7 @@ rm -f \"\$t\"" < "$file"
 
 push_node() {   # NODE : scripts, role configuration, software and certificates
   local node="$1" roles="${ROLES_OF[$1]}" r
-  if [[ "$node" == pg-* && "$PG_REPLICATION_CONFIGURED" == yes ]]; then
+  if [[ "$node" == pg-* && "$PG_REPLICATION_CONFIGURED" == yes && "$ADOPT_EXISTING" == 0 ]]; then
     log_info "[$node] Verified existing replication: skipping scripts, media, credentials and configuration distribution"
     return 0
   fi
@@ -669,7 +726,8 @@ confirm_deploy() {
   echo "  data (PG_DATA_DIR)    : $PG_DATA_DIR"
   echo "  WAL (PG_WAL_DIR)      : $PG_WAL_DIR"
   echo "  require existing PG  : $PG_INSTALLED_BOTH"
-  echo "  preserve replication : $PG_REPLICATION_CONFIGURED (yes skips BOTH PostgreSQL/Patroni setup steps)"
+  echo "  preserve replication : $PG_REPLICATION_CONFIGURED (without --adopt-existing, skips PostgreSQL/Patroni setup)"
+  echo "  adopt standalone     : $ADOPT_EXISTING (explicit controlled restart; no initdb, clone or password rotation)"
   echo
   [[ $ASSUME_YES == 1 ]] && { log_info "Confirmation: --yes"; return 0; }
   [[ -t 0 ]] || die "Confirmation required - run interactively or add --yes" 3
@@ -689,7 +747,9 @@ deploy() {
   run_script etcd-node-01 etcd-node-01/setup-etcd-node-01.sh
 
   PHASE="postgresql"
-  if [[ "$PG_REPLICATION_CONFIGURED" == yes ]]; then
+  if (( ADOPT_EXISTING )); then
+    adopt_existing_pair
+  elif [[ "$PG_REPLICATION_CONFIGURED" == yes ]]; then
     verify_existing_replication
     SUMMARY+=('SKIP PostgreSQL/Patroni installation, configuration, bootstrap and clone: existing streaming replication verified')
   else
@@ -715,7 +775,7 @@ verify() {
   PHASE="verification"
   log_step "Verifying the cluster"
   run_step etcd-node-01 "verify: etcd quorum" "bash $REMOTE_DIR/operations/check-etcd-quorum.sh"
-  if [[ "$PG_REPLICATION_CONFIGURED" == yes ]]; then
+  if [[ "$PG_REPLICATION_CONFIGURED" == yes && "$ADOPTION_COMPLETE" == 0 ]]; then
     verify_existing_replication
   else
     run_step pg-node-01 "verify: Patroni cluster status" "bash $REMOTE_DIR/operations/cluster-status.sh"

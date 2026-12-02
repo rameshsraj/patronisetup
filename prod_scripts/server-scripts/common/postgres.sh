@@ -837,6 +837,31 @@ EOF
 # patroni_configure MEMBER_NAME MEMBER_IP ROLE
 patroni_configure() {
   local name="$1" ip="$2" role="$3" etcd_settings sync=false tmp f
+  local adoption_bootstrap='' adoption_replica='' adoption_nofailover=false replication_tls='' adoption_slots='' slot
+  if [[ "${PGHA_ADOPTION_GUARD:-no}" == yes ]]; then
+    pg_data_initialized || die 'Adoption configuration requires existing data' 3
+    adoption_bootstrap="  method: existing_only
+  existing_only:
+    command: /bin/false"
+    adoption_replica="  create_replica_methods: ['existing_only']
+  existing_only:
+    command: /bin/false"
+    # A stopped existing primary is initially recovered read-only by Patroni,
+    # then must be eligible to acquire leadership. Only the standby is fenced
+    # from promotion until the controller validates the completed handover.
+    [[ "$role" == primary ]] || adoption_nofailover=true
+    if [[ -n "${PGHA_ADOPTION_SLOTS:-}" ]]; then
+      adoption_slots='    slots:'
+      while IFS= read -r slot; do
+        [[ "$slot" =~ ^[a-z0-9_]{1,63}$ ]] || die 'Invalid existing physical slot name' 3
+        adoption_slots+=$'\n'"      $slot:"$'\n''        type: physical'
+      done <<< "$PGHA_ADOPTION_SLOTS"
+    fi
+  fi
+  if [[ "$PG_SSL_ENABLED" == yes ]]; then
+    replication_tls="      sslmode: verify-full
+      sslrootcert: '$PG_SSL_CA_FILE'"
+  fi
   [[ -x "$PATRONI_INSTALL_DIR/bin/patroni" ]] || die "Patroni is not installed in $PATRONI_INSTALL_DIR (installation step incomplete)" 2
   [[ -f "$PATRONI_CONF_DIR/postgresql.base.conf" && -f "$PATRONI_CONF_DIR/pg_hba.conf" ]] || die "PostgreSQL is not configured (configuration step incomplete)" 2
   pg_check_deployed_paths
@@ -881,6 +906,7 @@ etcd3:
 $etcd_settings
 
 bootstrap:
+$adoption_bootstrap
   # Written to etcd ONCE, when the cluster is initialized. Later changes:
   #   patronictl -c $PATRONI_CONF_DIR/patroni.yml edit-config
   dcs:
@@ -890,6 +916,7 @@ bootstrap:
     maximum_lag_on_failover: $PATRONI_MAX_LAG_ON_FAILOVER
     synchronous_mode: $sync
     synchronous_mode_strict: false
+$adoption_slots
     postgresql:
       use_pg_rewind: true
       use_slots: true
@@ -922,6 +949,8 @@ postgresql:
     replication:
       username: '$PG_REPLICATION_USER'
       password: '$PG_REPLICATION_PASSWORD'
+$replication_tls
+$adoption_replica
   parameters:
     hba_file: '$PATRONI_CONF_DIR/pg_hba.conf'
     unix_socket_directories: '$PG_SOCKET_DIR'
@@ -933,7 +962,7 @@ postgresql:
   remove_data_directory_on_diverged_timelines: false
 
 tags:
-  nofailover: false
+  nofailover: $adoption_nofailover
   noloadbalance: false
   clonefrom: false
   nosync: false

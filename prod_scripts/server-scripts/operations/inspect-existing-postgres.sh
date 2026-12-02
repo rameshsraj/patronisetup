@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Read-only runtime checks for declared existing replication. No shared initialization
 # (which can install prerequisites), no credentials/config sources, no database writes.
-# Args: BIN DATA WAL OS_USER PORT PEER_IP MAJOR [SOCKET_DIR]
+# Args: BIN DATA WAL OS_USER PORT PEER_IP MAJOR [SOCKET_DIR] [STANDALONE_SERVICE]
 set -Eeuo pipefail
 bin="${1:?}"; data="${2:?}"; wal="${3:?}"; user="${4:?}"; port="${5:?}"
 peer="${6:?}"; major="${7:?}"; socket="${8:-/run/postgresql}"
@@ -20,6 +20,15 @@ version="$(sql 'SHOW server_version_num')" || fail 'Cannot query runtime version
 [[ "$version" =~ ^[0-9]+$ && "$((version / 10000))" == "$major" ]] || fail 'Running server major version differs'
 system_id="$(sql 'SELECT system_identifier FROM pg_control_system()')" || fail 'Cannot query system identifier'
 recovery="$(sql 'SELECT pg_is_in_recovery()')" || fail 'Cannot query recovery state'
+if [[ -n "${9:-}" ]]; then
+  unit=$9
+  [[ "$unit" =~ ^[A-Za-z0-9][A-Za-z0-9_.@-]*\.service$ && "$unit" != *patroni* ]] || fail 'Invalid standalone service'
+  systemctl is-active --quiet "$unit" || fail 'Standalone service is not active'
+  pid=$(head -n1 "$data/postmaster.pid")
+  [[ "$pid" =~ ^[0-9]+$ && $(systemctl show -p MainPID --value "$unit") == "$pid" ]] || fail 'Standalone service does not own database PID'
+  [[ $(readlink -f "/proc/$pid/exe") == "$server" ]] || fail 'Standalone service owns a different executable'
+  [[ $(sql 'SHOW data_checksums') == on || $(sql 'SHOW wal_log_hints') == on ]] || fail 'Adoption requires checksums or wal_log_hints'
+fi
 case "$recovery" in
   f)
     healthy="$(sql "SELECT EXISTS (SELECT 1 FROM pg_stat_replication WHERE client_addr = '$peer'::inet AND state = 'streaming')")" || fail 'Cannot query WAL senders'

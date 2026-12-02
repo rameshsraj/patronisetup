@@ -1,0 +1,38 @@
+name: pgha-pgonly
+x-node: &node
+  image: pgha-pgonly-node:rocky9
+  privileged: true
+  cgroup: host
+  tmpfs: ["/run", "/run/lock", "/tmp"]
+  restart: "no"
+  stop_grace_period: 120s
+services:
+  pg-node-01:
+    <<: *node
+    hostname: pg-node-01
+    build: {context: ../edb-test, dockerfile: node.Dockerfile}
+    volumes:
+      - /sys/fs/cgroup:/sys/fs/cgroup:rw
+      - ../generated/vendor-rpms:/vendor-rpms:ro
+      - ../server-scripts:/opt/pgha-source:ro
+      - .:/setup:ro
+      - pg01:/pg
+    networks: {pgnet: {ipv4_address: 172.30.82.21}}
+  pg-node-02:
+    <<: *node
+    hostname: pg-node-02
+    volumes:
+      - /sys/fs/cgroup:/sys/fs/cgroup:rw
+      - ../generated/vendor-rpms:/vendor-rpms:ro
+      - ../server-scripts:/opt/pgha-source:ro
+      - .:/setup:ro
+      - pg02:/pg
+    networks: {pgnet: {ipv4_address: 172.30.82.22}}
+networks:
+  pgnet:
+    driver: bridge
+    ipam:
+      config: [{subnet: 172.30.82.0/24}]
+volumes:
+  pg01:
+  pg02:
